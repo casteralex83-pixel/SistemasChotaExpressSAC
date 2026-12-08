@@ -2,6 +2,7 @@
     var modoInicial = ViewBag.ModoInicial as string ?? "entrega";
     var codigoInicial = ViewBag.CodigoInicial as string ?? "";
     var agenciaUsuario = ViewBag.AgenciaUsuario as string ?? "";
+    bool oficinaBloqueada = (bool)(ViewBag.OficinaBloqueada ?? false);
     var lugares = ViewBag.Lugares as List<string> ?? new List<string>();
     var entregasRecientes = ViewBag.EntregasRecientes as List<SistemaChotaExpress.Models.Encomienda> ?? new List<SistemaChotaExpress.Models.Encomienda>();
     var recepcionesRecientes = ViewBag.RecepcionesRecientes as List<SistemaChotaExpress.Models.Encomienda> ?? new List<SistemaChotaExpress.Models.Encomienda>();
@@ -43,15 +44,21 @@
     }
 </style>
 
-<div class="row mb-4">
+<div class="row mb-3">
     <div class="col-12 d-flex align-items-center justify-content-between flex-wrap gap-3">
         <div>
             <h1 class="h2 text-white fw-bold mb-1">
                 <i class="fa-solid fa-barcode me-2 text-warning"></i>Entrega y Control de Paquetes por Escáner
             </h1>
-            <p class="text-muted mb-0">Valide el DNI del destinatario para entregar paquetes o escanee boletas para registrar su llegada a oficina</p>
+            <p class="text-muted mb-0">Valide el destino de oficina al recibir boletas y el DNI del destinatario al entregar paquetes</p>
         </div>
-        <div class="d-flex gap-2 flex-wrap">
+        <div class="d-flex gap-2 flex-wrap align-items-center">
+            @if (oficinaBloqueada)
+            {
+                <span class="badge bg-warning text-dark px-3 py-2 fs-7">
+                    <i class="fa-solid fa-lock me-1"></i>Oficina: @agenciaUsuario
+                </span>
+            }
             <a asp-action="Registrar" class="btn btn-outline-warning btn-sm fw-bold px-3">
                 <i class="fa-solid fa-box me-1"></i> Enviar Paquete
             </a>
@@ -79,13 +86,13 @@
     @Html.AntiForgeryToken()
 </form>
 
-<div class="alert alert-dark border border-secondary d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+<div class="alert alert-dark border border-secondary d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3 py-2">
     <div class="small">
-        <span class="badge bg-warning text-dark me-2"><i class="fa-solid fa-barcode me-1"></i>Lector USB</span>
-        <span>Haz clic en el campo y escanea directo con tu pistola de código de barras.</span>
+        <span class="badge bg-warning text-dark me-1"><i class="fa-solid fa-barcode me-1"></i>Lector USB</span>
+        <span>Escanee directo en el campo con su pistola de código de barras.</span>
         <span class="mx-2 text-muted">|</span>
-        <span class="badge bg-info text-dark me-2"><i class="fa-solid fa-camera me-1"></i>Cámara</span>
-        <span>Usa el botón de cámara en cada campo para escanear con webcam, celular o foto.</span>
+        <span class="badge bg-info text-dark me-1"><i class="fa-solid fa-camera me-1"></i>Cámara (PDF417 / Code128)</span>
+        <span>Use el botón de cámara para escanear boletas o el código de barras del DNI.</span>
     </div>
 </div>
 
@@ -116,11 +123,11 @@
         <div id="alertaCamara" class="alert alert-danger border-0 d-none mb-3"></div>
         <div id="readerCamara" class="position-relative" style="max-width: 520px; margin: 0 auto;">
             <video id="videoCamara" class="w-100 rounded" style="max-height: 340px; object-fit: cover; background: #000;" autoplay muted playsinline></video>
-            <div style="position:absolute; inset: 22% 8%; border: 2px dashed rgba(255, 193, 7, 0.85); border-radius: 10px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(0,0,0,0.22);"></div>
+            <div style="position:absolute; inset: 22% 6%; border: 2px dashed rgba(255, 193, 7, 0.85); border-radius: 10px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(0,0,0,0.22);"></div>
         </div>
         <div id="estadoCamaraTxt" class="text-center text-info small mt-2"></div>
         <p class="text-center text-muted small mt-1 mb-0">
-            Para DNI: enfoca el código de barras del reverso a unos 15–20 cm con buena luz. Si tu cámara web no enfoca de cerca, usa <strong>Subir / Tomar Foto</strong> o el lector USB.
+            Para el DNI: apunte al código de barras del reverso (PDF417) con buena luz a 15–20 cm, o use <strong>Subir / Tomar Foto</strong> o el lector USB.
         </p>
     </div>
 </div>
@@ -129,22 +136,35 @@
     <div class="row g-4">
         <div class="col-lg-6">
             <div class="card bg-dark border-glass h-100">
-                <div class="card-header bg-transparent border-secondary">
+                <div class="card-header bg-transparent border-secondary d-flex justify-content-between align-items-center">
                     <h5 class="text-success mb-0 fw-bold">
                         <i class="fa-solid fa-id-card me-2"></i>Entrega Segura con Verificación de DNI
                     </h5>
+                    <span id="badgeEstadoValidacion" class="badge bg-secondary">Esperando paquete</span>
                 </div>
                 <div class="card-body">
                     <div class="mb-3">
-                        <label for="cboOficinaEntrega" class="form-label text-muted small fw-bold">Oficina donde se entrega</label>
-                        <select id="cboOficinaEntrega" class="form-select bg-secondary border-0 text-white">
-                            <option value="">-- Seleccionar oficina (opcional) --</option>
-                            @foreach (var lugar in lugares)
-                            {
-                                var sel = string.Equals(lugar, agenciaUsuario, StringComparison.OrdinalIgnoreCase);
-                                <option value="@lugar" selected="@sel">@lugar</option>
-                            }
-                        </select>
+                        <label for="cboOficinaEntrega" class="form-label text-muted small fw-bold">Oficina de entrega</label>
+                        @if (oficinaBloqueada)
+                        {
+                            <div class="input-group">
+                                <span class="input-group-text bg-warning border-0 text-dark"><i class="fa-solid fa-lock"></i></span>
+                                <input type="text" class="form-control bg-secondary border-0 text-white fw-bold" value="@agenciaUsuario" readonly disabled>
+                                <input type="hidden" id="cboOficinaEntrega" value="@agenciaUsuario">
+                            </div>
+                            <small class="text-warning d-block mt-1"><i class="fa-solid fa-circle-info me-1"></i>Oficina fija: solo se autorizarán paquetes con destino a <strong>@agenciaUsuario</strong>.</small>
+                        }
+                        else
+                        {
+                            <select id="cboOficinaEntrega" class="form-select bg-secondary border-0 text-white">
+                                <option value="">-- Todas las oficinas (sin restricción) --</option>
+                                @foreach (var lugar in lugares)
+                                {
+                                    var sel = string.Equals(lugar, agenciaUsuario, StringComparison.OrdinalIgnoreCase);
+                                    <option value="@lugar" selected="@sel">@lugar</option>
+                                }
+                            </select>
+                        }
                     </div>
 
                     <div class="mb-3">
@@ -157,14 +177,13 @@
                             </span>
                             <input type="text" id="txtCodigoEntrega" class="form-control bg-secondary border-0 text-white barcode-input"
                                    placeholder="Ej: ENC-0001 o B001-000001" value="@codigoInicial" autocomplete="off">
-                            <button type="button" class="btn btn-outline-warning" onclick="abrirCamara('codigoEntrega')" title="Escanear con cámara">
+                            <button type="button" class="btn btn-outline-warning" onclick="abrirCamara('codigoEntrega')" title="Escanear boleta con cámara">
                                 <i class="fa-solid fa-camera"></i>
                             </button>
                             <button type="button" class="btn btn-warning fw-bold" onclick="buscarPaqueteEntrega()">
                                 Buscar
                             </button>
                         </div>
-                        <small class="text-muted">Compatible con lector USB automático o cámara.</small>
                     </div>
 
                     <div id="bloqueDniEntrega" class="p-3 rounded border border-secondary mb-3" style="background: rgba(255,255,255,0.03);">
@@ -185,7 +204,7 @@
                             </button>
                         </div>
                         <small class="text-muted d-block mt-1">
-                            Si el DNI escaneado no coincide con el destinatario registrado, la entrega será rechazada automáticamente.
+                            Solo se entregará el paquete si el DNI escaneado coincide exactamente con el destinatario registrado.
                         </small>
                     </div>
 
@@ -203,7 +222,7 @@
                 <div class="card-body" id="panelDetallePaquete">
                     <div class="text-center text-muted py-5">
                         <i class="fa-solid fa-qrcode fa-3x mb-3 opacity-50"></i>
-                        <p class="mb-0">Escanee la boleta o el código de barras del paquete para verificar al destinatario y autorizar la entrega.</p>
+                        <p class="mb-0">Escanee la boleta o el código de barras del paquete para verificar oficina destino y destinatario.</p>
                     </div>
                 </div>
             </div>
@@ -269,16 +288,31 @@
                 <div class="card-body">
                     <div class="mb-3">
                         <label for="cboOficinaRecepcion" class="form-label text-info small fw-bold">
-                            1. Oficina donde se reciben las boletas <span class="text-danger">*</span>
+                            1. Oficina que recibe las boletas <span class="text-danger">*</span>
                         </label>
-                        <select id="cboOficinaRecepcion" class="form-select form-select-lg bg-secondary border-0 text-white fw-bold">
-                            <option value="">-- Seleccione esta oficina --</option>
-                            @foreach (var lugar in lugares)
-                            {
-                                var sel = string.Equals(lugar, agenciaUsuario, StringComparison.OrdinalIgnoreCase);
-                                <option value="@lugar" selected="@sel">@lugar</option>
-                            }
-                        </select>
+                        @if (oficinaBloqueada)
+                        {
+                            <div class="input-group input-group-lg">
+                                <span class="input-group-text bg-warning border-0 text-dark"><i class="fa-solid fa-lock"></i></span>
+                                <input type="text" class="form-control bg-secondary border-0 text-white fw-bold" value="@agenciaUsuario" readonly disabled>
+                                <input type="hidden" id="cboOficinaRecepcion" value="@agenciaUsuario">
+                            </div>
+                            <small class="text-warning d-block mt-1">
+                                <i class="fa-solid fa-shield-halved me-1"></i>Si llega un paquete de otro destino, el sistema alertará <strong>DESTINO INCORRECTO</strong>.
+                            </small>
+                        }
+                        else
+                        {
+                            <select id="cboOficinaRecepcion" class="form-select form-select-lg bg-secondary border-0 text-white fw-bold">
+                                <option value="">-- Seleccione esta oficina --</option>
+                                @foreach (var lugar in lugares)
+                                {
+                                    var sel = string.Equals(lugar, agenciaUsuario, StringComparison.OrdinalIgnoreCase);
+                                    <option value="@lugar" selected="@sel">@lugar</option>
+                                }
+                            </select>
+                            <small class="text-muted d-block mt-1">Solo se aceptan paquetes cuyo destino coincida con la oficina seleccionada.</small>
+                        }
                     </div>
 
                     <div class="mb-3">
@@ -298,7 +332,6 @@
                                 Registrar
                             </button>
                         </div>
-                        <small class="text-muted">Cada escaneo actualiza al instante la ubicación del paquete a esta oficina.</small>
                     </div>
 
                     <div id="alertaResultadoOficina" class="d-none"></div>
@@ -309,7 +342,7 @@
         <div class="col-lg-7">
             <div class="card bg-dark border-glass h-100">
                 <div class="card-header bg-transparent border-secondary d-flex justify-content-between align-items-center">
-                    <h6 class="text-white mb-0"><i class="fa-solid fa-list-check me-2 text-info"></i>Paquetes Registrados en Oficina</h6>
+                    <h6 class="text-white mb-0"><i class="fa-solid fa-list-check me-2 text-info"></i>Paquetes Recibidos en Oficina</h6>
                     <span class="badge bg-info text-dark" id="contadorOficina">@recepcionesRecientes.Count() registrados</span>
                 </div>
                 <div class="card-body p-0">
@@ -356,13 +389,27 @@
 </div>
 
 @section Scripts {
-    <script src="https://unpkg.com/@@zxing/library@0.21.3/umd/index.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/zxing-wasm@2.2.1/dist/iife/reader/index.js"></script>
     <script>
         let modoActual = "@modoInicial";
         let paqueteActual = null;
-        let zxingReader = null;
         let destinoCamara = null;
-        let escaneoActivo = false;
+        let streamActivo = null;
+        let timerEscaneo = null;
+        let escaneandoFrame = false;
+
+        const FORMATOS_ESCANER = [
+            'PDF417',
+            'MicroPDF417',
+            'Code128',
+            'Code39',
+            'QRCode',
+            'EAN13',
+            'EAN8',
+            'ITF',
+            'Codabar',
+            'DataMatrix'
+        ];
 
         function getToken() {
             const el = document.querySelector('#antiForgeryForm input[name="__RequestVerificationToken"]');
@@ -375,13 +422,13 @@
                 const osc = ctx.createOscillator();
                 const gain = ctx.createGain();
                 osc.type = esExito ? 'sine' : 'sawtooth';
-                osc.frequency.value = esExito ? 880 : 220;
-                gain.gain.setValueAtTime(0.15, ctx.currentTime);
-                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (esExito ? 0.18 : 0.45));
+                osc.frequency.value = esExito ? 880 : 210;
+                gain.gain.setValueAtTime(0.16, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (esExito ? 0.18 : 0.5));
                 osc.connect(gain);
                 gain.connect(ctx.destination);
                 osc.start();
-                osc.stop(ctx.currentTime + (esExito ? 0.18 : 0.45));
+                osc.stop(ctx.currentTime + (esExito ? 0.18 : 0.5));
             } catch (e) { }
         }
 
@@ -407,8 +454,16 @@
             }
         }
 
+        function actualizarBadgeValidacion(clase, texto) {
+            const b = document.getElementById('badgeEstadoValidacion');
+            if (!b) return;
+            b.className = 'badge ' + clase;
+            b.textContent = texto;
+        }
+
         async function buscarPaqueteEntrega() {
             const codigo = document.getElementById('txtCodigoEntrega').value.trim();
+            const oficina = (document.getElementById('cboOficinaEntrega')?.value || '').trim();
             const alerta = document.getElementById('alertaResultadoEntrega');
             alerta.classList.add('d-none');
 
@@ -418,13 +473,15 @@
             }
 
             try {
-                const resp = await fetch(`/Encomienda/BuscarPorCodigoBarras?codigo=${encodeURIComponent(codigo)}`);
+                const url = `/Encomienda/BuscarPorCodigoBarras?codigo=${encodeURIComponent(codigo)}&oficina=${encodeURIComponent(oficina)}`;
+                const resp = await fetch(url);
                 const data = await resp.json();
 
                 if (!data.ok) {
                     paqueteActual = null;
                     deshabilitarDni(true);
-                    renderDetallePaquete(null);
+                    renderDetallePaquete(null, true);
+                    actualizarBadgeValidacion('bg-danger', 'No encontrado');
                     reproducirTono(false);
                     mostrarAlertaEntrega(false, data.mensaje);
                     document.getElementById('txtCodigoEntrega').select();
@@ -432,22 +489,32 @@
                 }
 
                 paqueteActual = data.encomienda;
-                renderDetallePaquete(paqueteActual);
+                const destinoCorrecto = data.destinoCorrecto !== false;
+                renderDetallePaquete(paqueteActual, destinoCorrecto);
 
                 if (paqueteActual.estado === 'Entregado') {
                     deshabilitarDni(true);
+                    actualizarBadgeValidacion('bg-success', 'Ya entregado');
                     reproducirTono(false);
                     mostrarAlertaEntrega(false, `Esta encomienda ya fue entregada el ${paqueteActual.fechaEntrega || ''}.`);
                 } else if (paqueteActual.estado === 'Anulado') {
                     deshabilitarDni(true);
+                    actualizarBadgeValidacion('bg-danger', 'Anulado');
                     reproducirTono(false);
                     mostrarAlertaEntrega(false, 'Esta encomienda está ANULADA. No se puede entregar.');
+                } else if (!destinoCorrecto) {
+                    deshabilitarDni(true);
+                    actualizarBadgeValidacion('bg-danger', 'Destino Incorrecto');
+                    reproducirTono(false);
+                    mostrarAlertaEntrega(false, data.mensajeDestino);
                 } else if (!paqueteActual.tieneDniRegistrado) {
                     deshabilitarDni(true);
+                    actualizarBadgeValidacion('bg-danger', 'Sin DNI registrado');
                     reproducirTono(false);
                     mostrarAlertaEntrega(false, 'Esta encomienda no tiene un DNI de destinatario registrado. No se autoriza la entrega.');
                 } else {
                     deshabilitarDni(false);
+                    actualizarBadgeValidacion('bg-warning text-dark', 'Esperando DNI');
                     reproducirTono(true);
                     const dniInput = document.getElementById('txtDniEscaneado');
                     dniInput.value = '';
@@ -464,7 +531,7 @@
             document.getElementById('btnConfirmarEntregaDni').disabled = bloquear;
         }
 
-        function renderDetallePaquete(enc) {
+        function renderDetallePaquete(enc, destinoCorrecto) {
             const panel = document.getElementById('panelDetallePaquete');
             const badge = document.getElementById('badgeEstadoPaquete');
 
@@ -478,11 +545,12 @@
             }
 
             badge.className = 'badge ' + (
+                !destinoCorrecto ? 'bg-danger' :
                 enc.estado === 'Entregado' ? 'bg-success' :
                 enc.estado === 'En oficina' ? 'bg-primary' :
                 enc.estado === 'En transito' ? 'bg-info text-dark' :
                 enc.estado === 'Anulado' ? 'bg-danger' : 'bg-secondary');
-            badge.textContent = enc.estado;
+            badge.textContent = !destinoCorrecto ? 'DESTINO INCORRECTO' : enc.estado;
 
             panel.innerHTML = `
                 <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-secondary">
@@ -504,7 +572,7 @@
                         <div class="p-2 rounded" style="background:rgba(255,165,0,0.08); border:1px solid rgba(255,165,0,0.25);">
                             <small class="text-warning d-block text-uppercase fw-bold">Remitente & Ruta</small>
                             <div class="text-white fw-semibold">${enc.nombreRemitente}</div>
-                            <small class="text-info">${enc.ruta}</small>
+                            <small class="${destinoCorrecto ? 'text-info' : 'text-danger fw-bold'}">${enc.ruta}</small>
                         </div>
                     </div>
                     <div class="col-md-6">
@@ -526,7 +594,7 @@
             }
 
             const dniEscaneado = document.getElementById('txtDniEscaneado').value.trim();
-            const oficinaEntrega = document.getElementById('cboOficinaEntrega').value;
+            const oficinaEntrega = (document.getElementById('cboOficinaEntrega')?.value || '').trim();
 
             if (!dniEscaneado) {
                 mostrarAlertaEntrega(false, 'Debe escanear el DNI del destinatario para realizar la entrega.');
@@ -550,17 +618,19 @@
 
                 if (!data.ok) {
                     reproducirTono(false);
+                    actualizarBadgeValidacion('bg-danger', data.motivo === 'DESTINO_INCORRECTO' ? 'Destino Incorrecto' : 'DNI Incorrecto');
                     mostrarAlertaEntrega(false, data.mensaje);
                     const dniInput = document.getElementById('txtDniEscaneado');
                     dniInput.value = '';
-                    dniInput.focus();
+                    if (!dniInput.disabled) dniInput.focus();
                     return;
                 }
 
                 reproducirTono(true);
                 paqueteActual = data.encomienda;
-                renderDetallePaquete(paqueteActual);
+                renderDetallePaquete(paqueteActual, true);
                 deshabilitarDni(true);
+                actualizarBadgeValidacion('bg-success', 'DNI Validado');
                 mostrarAlertaEntrega(true, data.mensaje);
                 agregarFilaEntrega(paqueteActual);
 
@@ -577,7 +647,7 @@
             div.className = esExito
                 ? 'alert alert-success border-0 fw-bold mb-0'
                 : 'alert alert-danger border-0 fw-bold mb-0';
-            div.innerHTML = `<i class="fa-solid ${esExito ? 'fa-circle-check' : 'fa-shield-xmark'} me-2"></i>${msg}`;
+            div.innerHTML = `<i class="fa-solid ${esExito ? 'fa-circle-check' : 'fa-ban'} me-2"></i>${msg}`;
         }
 
         function agregarFilaEntrega(enc) {
@@ -598,13 +668,12 @@
         }
 
         async function registrarEnOficina() {
-            const oficina = document.getElementById('cboOficinaRecepcion').value.trim();
+            const oficina = (document.getElementById('cboOficinaRecepcion')?.value || '').trim();
             const codigo = document.getElementById('txtCodigoOficina').value.trim();
-            const alerta = document.getElementById('alertaResultadoOficina');
 
             if (!oficina) {
                 mostrarAlertaOficina(false, 'Seleccione primero la oficina donde se reciben los paquetes.');
-                document.getElementById('cboOficinaRecepcion').focus();
+                document.getElementById('cboOficinaRecepcion')?.focus();
                 return;
             }
             if (!codigo) {
@@ -671,6 +740,18 @@
             contador.textContent = `${tbody.querySelectorAll('tr').length} registrados`;
         }
 
+        function extraerTextoResultado(res) {
+            let txt = (res && res.text) ? String(res.text).trim() : '';
+            if (destinoCamara === 'dniEntrega' && !/\d{8}/.test(txt) && res && res.bytes && res.bytes.length) {
+                try {
+                    const latin = new TextDecoder('latin1').decode(res.bytes);
+                    const match8 = latin.match(/(?<!\d)\d{8}(?!\d)/);
+                    if (match8) return match8[0];
+                } catch { }
+            }
+            return txt;
+        }
+
         function aplicarResultadoEscaneo(texto) {
             const valor = (texto || '').trim();
             if (!valor) return;
@@ -687,48 +768,42 @@
             }
         }
 
-        function crearLectorZxing() {
-            const hints = new Map();
-            hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
-            hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [
-                ZXing.BarcodeFormat.PDF_417,
-                ZXing.BarcodeFormat.CODE_128,
-                ZXing.BarcodeFormat.CODE_39,
-                ZXing.BarcodeFormat.QR_CODE,
-                ZXing.BarcodeFormat.EAN_13,
-                ZXing.BarcodeFormat.EAN_8,
-                ZXing.BarcodeFormat.CODABAR,
-                ZXing.BarcodeFormat.ITF,
-                ZXing.BarcodeFormat.DATA_MATRIX
-            ]);
-            return new ZXing.BrowserMultiFormatReader(hints, 150);
+        function opcionesLectorWasm() {
+            return {
+                tryHarder: true,
+                tryRotate: true,
+                tryInvert: true,
+                tryDownscale: true,
+                maxNumberOfSymbols: 1,
+                formats: FORMATOS_ESCANER
+            };
         }
 
         async function iniciarStreamCamara(deviceId) {
             const videoEl = document.getElementById('videoCamara');
             const estadoTxt = document.getElementById('estadoCamaraTxt');
-            estadoTxt.textContent = 'Buscando código de barras (PDF417 / Code128 / QR)...';
-            escaneoActivo = true;
+            estadoTxt.textContent = 'Escaneando en HD (PDF417 DNI / Code128 Boleta / QR)...';
 
             const videoConstraints = deviceId
-                ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
-                : { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } };
-
-            await zxingReader.decodeFromConstraints(
-                { video: videoConstraints, audio: false },
-                videoEl,
-                (result, err) => {
-                    if (!escaneoActivo) return;
-                    if (result && result.getText) {
-                        escaneoActivo = false;
-                        aplicarResultadoEscaneo(result.getText());
-                    }
-                }
-            );
+                ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+                : { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } };
 
             try {
-                const stream = videoEl.srcObject;
-                const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+                streamActivo = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+            } catch {
+                const fallbackConstraints = deviceId
+                    ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+                    : { video: true };
+                streamActivo = await navigator.mediaDevices.getUserMedia(
+                    deviceId ? { video: fallbackConstraints, audio: false } : { video: true, audio: false }
+                );
+            }
+
+            videoEl.srcObject = streamActivo;
+            await videoEl.play();
+
+            try {
+                const track = streamActivo.getVideoTracks()[0];
                 if (track && track.getCapabilities && track.applyConstraints) {
                     const caps = track.getCapabilities();
                     if (caps.focusMode && caps.focusMode.includes('continuous')) {
@@ -736,6 +811,32 @@
                     }
                 }
             } catch { }
+
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+            timerEscaneo = setInterval(async () => {
+                if (escaneandoFrame || !streamActivo || videoEl.readyState < 2 || !videoEl.videoWidth) return;
+                escaneandoFrame = true;
+                try {
+                    canvas.width = videoEl.videoWidth;
+                    canvas.height = videoEl.videoHeight;
+                    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+                    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+                    const results = await ZXingWASM.readBarcodes(imgData, opcionesLectorWasm());
+                    if (results && results.length > 0) {
+                        const leido = extraerTextoResultado(results[0]);
+                        if (leido) {
+                            estadoTxt.textContent = `Código detectado (${results[0].format})`;
+                            aplicarResultadoEscaneo(leido);
+                        }
+                    }
+                } catch { }
+                finally {
+                    escaneandoFrame = false;
+                }
+            }, 160);
         }
 
         function mostrarErrorCamara(err) {
@@ -756,8 +857,13 @@
         }
 
         async function abrirCamara(destino) {
-            if (typeof ZXing === 'undefined') {
-                alert('La librería de cámara no se pudo cargar. Verifique su conexión o use el lector de código de barras USB.');
+            if (typeof ZXingWASM === 'undefined') {
+                alert('El motor de escáner no se pudo cargar. Verifique su conexión o use el lector USB.');
+                return;
+            }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                mostrarErrorCamara(new Error('NotFoundError'));
+                document.getElementById('modalCamaraWrap').classList.remove('d-none');
                 return;
             }
 
@@ -772,30 +878,28 @@
             wrap.classList.remove('d-none');
 
             await cerrarCamara(false);
-            zxingReader = crearLectorZxing();
 
             try {
-                let devices = [];
-                try {
-                    devices = await zxingReader.listVideoInputDevices();
-                } catch {
-                    devices = [];
-                }
+                const tempStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                tempStream.getTracks().forEach(t => t.stop());
 
-                if (devices && devices.length > 0) {
+                const allDevices = await navigator.mediaDevices.enumerateDevices();
+                const cameras = allDevices.filter(d => d.kind === 'videoinput');
+
+                if (cameras.length > 0) {
                     cboCamara.innerHTML = '';
-                    let idPreferido = devices[0].deviceId;
-                    devices.forEach((dev, idx) => {
+                    let idPreferido = cameras[0].deviceId;
+                    cameras.forEach((cam, idx) => {
                         const opt = document.createElement('option');
-                        opt.value = dev.deviceId;
-                        opt.textContent = dev.label || `Cámara ${idx + 1}`;
-                        if (/back|rear|trasera|environment/i.test(dev.label || '')) {
-                            idPreferido = dev.deviceId;
+                        opt.value = cam.deviceId;
+                        opt.textContent = cam.label || `Cámara ${idx + 1}`;
+                        if (/back|rear|trasera|environment/i.test(cam.label || '')) {
+                            idPreferido = cam.deviceId;
                         }
                         cboCamara.appendChild(opt);
                     });
                     cboCamara.value = idPreferido;
-                    cboCamara.classList.toggle('d-none', devices.length <= 1);
+                    cboCamara.classList.toggle('d-none', cameras.length <= 1);
                     await iniciarStreamCamara(idPreferido);
                 } else {
                     cboCamara.classList.add('d-none');
@@ -811,28 +915,11 @@
             if (!camId) return;
             document.getElementById('alertaCamara').classList.add('d-none');
             await cerrarCamara(false);
-            zxingReader = crearLectorZxing();
             try {
                 await iniciarStreamCamara(camId);
             } catch (err) {
                 mostrarErrorCamara(err);
             }
-        }
-
-        function intentarDecodificarCanvas(reader, canvas) {
-            return new Promise((resolve) => {
-                const img = new Image();
-                img.onload = async () => {
-                    try {
-                        const res = await reader.decodeFromImageElement(img);
-                        resolve(res && res.getText ? res.getText() : null);
-                    } catch {
-                        resolve(null);
-                    }
-                };
-                img.onerror = () => resolve(null);
-                img.src = canvas.toDataURL('image/png');
-            });
         }
 
         async function escanearDesdeArchivo(input) {
@@ -841,56 +928,40 @@
             const alertaCamara = document.getElementById('alertaCamara');
             const estadoTxt = document.getElementById('estadoCamaraTxt');
             alertaCamara.classList.add('d-none');
-            estadoTxt.textContent = 'Analizando imagen...';
+            estadoTxt.textContent = 'Analizando foto con ZXing-WASM...';
 
             try {
                 await cerrarCamara(false);
-                const fileReader = crearLectorZxing();
-
-                const img = await new Promise((resolve, reject) => {
-                    const el = new Image();
-                    el.onload = () => resolve(el);
-                    el.onerror = reject;
-                    el.src = URL.createObjectURL(file);
-                });
-
-                let texto = null;
-                try {
-                    const r = await fileReader.decodeFromImageElement(img);
-                    if (r && r.getText) texto = r.getText();
-                } catch { }
+                let results = await ZXingWASM.readBarcodes(file, opcionesLectorWasm());
+                let texto = (results && results.length > 0) ? extraerTextoResultado(results[0]) : '';
 
                 if (!texto) {
+                    const img = await new Promise((resolve, reject) => {
+                        const el = new Image();
+                        el.onload = () => resolve(el);
+                        el.onerror = reject;
+                        el.src = URL.createObjectURL(file);
+                    });
                     const canvas = document.createElement('canvas');
-                    const maxDim = 1600;
+                    const maxDim = 2000;
                     const scale = Math.min(2, maxDim / Math.max(img.width, img.height));
                     canvas.width = Math.round(img.width * scale);
                     canvas.height = Math.round(img.height * scale);
                     const ctx = canvas.getContext('2d');
-                    ctx.filter = 'grayscale(100%) contrast(175%)';
+                    ctx.filter = 'grayscale(100%) contrast(180%)';
                     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                    texto = await intentarDecodificarCanvas(fileReader, canvas);
+                    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    URL.revokeObjectURL(img.src);
 
-                    if (!texto) {
-                        const rot = document.createElement('canvas');
-                        rot.width = canvas.height;
-                        rot.height = canvas.width;
-                        const rctx = rot.getContext('2d');
-                        rctx.translate(rot.width / 2, rot.height / 2);
-                        rctx.rotate(Math.PI / 2);
-                        rctx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
-                        texto = await intentarDecodificarCanvas(fileReader, rot);
-                    }
+                    results = await ZXingWASM.readBarcodes(imgData, opcionesLectorWasm());
+                    texto = (results && results.length > 0) ? extraerTextoResultado(results[0]) : '';
                 }
-
-                URL.revokeObjectURL(img.src);
-                fileReader.reset();
 
                 if (texto) {
                     aplicarResultadoEscaneo(texto);
                 } else {
                     estadoTxt.textContent = '';
-                    alertaCamara.innerHTML = '<i class="fa-solid fa-triangle-exclamation me-2"></i>No se detectó ningún código de barras legible en la imagen. Acerque el código de barras con buena iluminación o use el lector USB.';
+                    alertaCamara.innerHTML = '<i class="fa-solid fa-triangle-exclamation me-2"></i>No se detectó ningún código de barras legible en la foto. Tome la foto más enfocada y con buena luz, o use el lector USB.';
                     alertaCamara.classList.remove('d-none');
                 }
             } catch (err) {
@@ -903,16 +974,17 @@
         }
 
         async function cerrarCamara(ocultar = true) {
-            escaneoActivo = false;
-            if (zxingReader) {
-                try { zxingReader.reset(); } catch { }
-                zxingReader = null;
+            if (timerEscaneo) {
+                clearInterval(timerEscaneo);
+                timerEscaneo = null;
+            }
+            escaneandoFrame = false;
+            if (streamActivo) {
+                try { streamActivo.getTracks().forEach(t => t.stop()); } catch { }
+                streamActivo = null;
             }
             const videoEl = document.getElementById('videoCamara');
-            if (videoEl && videoEl.srcObject) {
-                try {
-                    videoEl.srcObject.getTracks().forEach(t => t.stop());
-                } catch { }
+            if (videoEl) {
                 videoEl.srcObject = null;
             }
             document.getElementById('estadoCamaraTxt').textContent = '';

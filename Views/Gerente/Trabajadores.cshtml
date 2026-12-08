@@ -28,7 +28,7 @@
                             <th>Correo / Usuario</th>
                             <th>Teléfono</th>
                             <th>Rol</th>
-                            <th><i class="fa-solid fa-map-marker-alt me-1 text-warning"></i>Agencia / Salida Fija</th>
+                            <th><i class="fa-solid fa-warehouse me-1 text-warning"></i>Oficina / Agencia Fija</th>
                             <th class="text-end">Acciones</th>
                         </tr>
                     </thead>
@@ -149,7 +149,7 @@
 
                 <div class="mb-3">
                     <label for="selAgenciaAsignada" class="form-label text-muted fs-8 font-weight-600">
-                        <i class="fa-solid fa-location-dot me-1 text-warning"></i>Agencia / Ciudad de Salida Fija <span class="text-muted">(Opcional)</span>
+                        <i class="fa-solid fa-warehouse me-1 text-warning"></i>Oficina / Agencia Asignada <span class="text-muted">(Opcional)</span>
                     </label>
                     <select id="selAgenciaAsignada" name="AgenciaAsignada" aria-label="Agencia Asignada" class="form-select bg-dark-input text-white border-glass-field">
                         <option value="">-- Sin restricción (elige libremente) --</option>
@@ -161,7 +161,7 @@
                             }
                         }
                     </select>
-                    <small class="text-muted">Si asignas una agencia, el origen de encomiendas quedará fijo para esta cuenta.</small>
+                    <small class="text-muted">Fija el origen al enviar encomiendas y valida automáticamente si los paquetes recibidos/entregados pertenecen a esta oficina (alerta de destino incorrecto).</small>
                 </div>
 
                 <button type="submit" class="btn btn-primary w-100 py-2.5 mt-1 btn-orange-solid">
@@ -177,7 +177,7 @@
         <div class="modal-content bg-dark text-white border-glass shadow-lg">
             <div class="modal-header border-secondary">
                 <h5 class="modal-title fw-bold" id="agenciaModalLabel">
-                    <i class="fa-solid fa-location-dot text-warning me-2"></i> Asignar Agencia de Salida Fija
+                    <i class="fa-solid fa-warehouse text-warning me-2"></i> Asignar Oficina / Agencia Fija
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -198,7 +198,7 @@
                                 }
                             }
                         </select>
-                        <small class="text-muted mt-1 d-block"><i class="fa-solid fa-circle-info me-1"></i>Al asignar una agencia, el campo Origen en encomiendas quedará fijo y bloqueado para esta cuenta.</small>
+                        <small class="text-muted mt-1 d-block"><i class="fa-solid fa-circle-info me-1"></i>Al asignar una oficina, el origen quedará fijo al enviar y el escáner alertará si un paquete tiene destino incorrecto para esta agencia.</small>
                     </div>
                 </div>
                 <div class="modal-footer border-secondary">

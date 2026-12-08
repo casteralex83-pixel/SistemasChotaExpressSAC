@@ -76,25 +76,31 @@
 @if (Model.Any())
 {
     <div class="row g-2 mb-3">
-        <div class="col-6 col-md-3">
+        <div class="col-6 col-md">
             <div class="card bg-dark border-glass p-2 text-center">
                 <small class="text-muted">Total</small>
                 <div class="fw-bold text-white">@Model.Count()</div>
             </div>
         </div>
-        <div class="col-6 col-md-3">
+        <div class="col-6 col-md">
             <div class="card bg-dark border-glass p-2 text-center">
                 <small class="text-muted">En tránsito</small>
                 <div class="fw-bold text-info">@Model.Count(e => e.Estado == "En transito")</div>
             </div>
         </div>
-        <div class="col-6 col-md-3">
+        <div class="col-6 col-md">
+            <div class="card bg-dark border-glass p-2 text-center">
+                <small class="text-muted">En oficina</small>
+                <div class="fw-bold text-primary">@Model.Count(e => e.Estado == "En oficina")</div>
+            </div>
+        </div>
+        <div class="col-6 col-md">
             <div class="card bg-dark border-glass p-2 text-center">
                 <small class="text-muted">Entregadas</small>
                 <div class="fw-bold text-success">@Model.Count(e => e.Estado == "Entregado")</div>
             </div>
         </div>
-        <div class="col-6 col-md-3">
+        <div class="col-12 col-md">
             <div class="card bg-dark border-glass p-2 text-center">
                 <small class="text-muted">Total cobrado</small>
                 <div class="fw-bold text-warning">S/ @Model.Where(e => e.Estado != "Anulado").Sum(e => e.PrecioEnvio).ToString("N2")</div>

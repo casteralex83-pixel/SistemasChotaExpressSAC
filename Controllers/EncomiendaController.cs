@@ -479,7 +479,9 @@ namespace SistemaChotaExpress.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> MarcarEntregada(int id, string? dniEscaneado)
         {
-            var enc = await _context.Encomiendas.FindAsync(id);
+            var enc = await _context.Encomiendas
+                .Include(e => e.ObjetoRuta)
+                .FirstOrDefaultAsync(e => e.Id_Encomienda == id);
             if (enc == null) return NotFound();
 
             if (enc.Estado == "Anulado")
@@ -491,6 +493,13 @@ namespace SistemaChotaExpress.Controllers
             if (enc.Estado == "Entregado")
             {
                 TempData["Error"] = "Esta encomienda ya fue entregada.";
+                return RedirectToAction("Detalle", new { id });
+            }
+
+            string? agenciaFija = await ObtenerAgenciaFijaUsuarioAsync();
+            if (!EsDestinoCorrectoParaOficina(enc, agenciaFija))
+            {
+                TempData["Error"] = $"DESTINO INCORRECTO: El paquete {enc.CodigoSeguimiento} tiene como destino '{enc.ObjetoRuta?.Destino}', no pertenece a la oficina '{agenciaFija}'.";
                 return RedirectToAction("Detalle", new { id });
             }
 
@@ -509,6 +518,8 @@ namespace SistemaChotaExpress.Controllers
             enc.Estado = "Entregado";
             enc.FechaEntrega = DateTime.UtcNow.AddHours(-5);
             enc.DniEntregaValidado = docValidado;
+            if (!string.IsNullOrWhiteSpace(agenciaFija))
+                enc.OficinaActual = agenciaFija;
             await _context.SaveChangesAsync();
 
             TempData["Exito"] = $"¡Entrega validada con DNI {docValidado}! Encomienda {enc.CodigoSeguimiento} entregada correctamente.";
@@ -525,20 +536,34 @@ namespace SistemaChotaExpress.Controllers
             var usuarioActual = await _context.Usuarios
                 .FirstOrDefaultAsync(u => u.Email == emailActual || u.Name == nombreActual);
 
-            ViewBag.AgenciaUsuario = usuarioActual?.AgenciaAsignada ?? "";
+            string agenciaUsuario = usuarioActual?.AgenciaAsignada?.Trim() ?? "";
+            bool oficinaBloqueada = !User.IsInRole("Gerente") && !string.IsNullOrWhiteSpace(agenciaUsuario);
+
+            ViewBag.AgenciaUsuario = agenciaUsuario;
+            ViewBag.OficinaBloqueada = oficinaBloqueada;
             ViewBag.ModoInicial = string.Equals(modo, "oficina", StringComparison.OrdinalIgnoreCase) ? "oficina" : "entrega";
             ViewBag.CodigoInicial = codigo?.Trim() ?? "";
 
-            ViewBag.EntregasRecientes = await _context.Encomiendas
+            var entregasQuery = _context.Encomiendas
                 .Include(e => e.ObjetoRuta)
-                .Where(e => e.Estado == "Entregado" && e.FechaEntrega != null)
+                .Where(e => e.Estado == "Entregado" && e.FechaEntrega != null);
+
+            var recepcionesQuery = _context.Encomiendas
+                .Include(e => e.ObjetoRuta)
+                .Where(e => e.Estado == "En oficina" && e.FechaLlegadaOficina != null);
+
+            if (oficinaBloqueada)
+            {
+                entregasQuery = entregasQuery.Where(e => e.OficinaActual == agenciaUsuario || (e.ObjetoRuta != null && e.ObjetoRuta.Destino == agenciaUsuario));
+                recepcionesQuery = recepcionesQuery.Where(e => e.OficinaActual == agenciaUsuario);
+            }
+
+            ViewBag.EntregasRecientes = await entregasQuery
                 .OrderByDescending(e => e.FechaEntrega)
                 .Take(10)
                 .ToListAsync();
 
-            ViewBag.RecepcionesRecientes = await _context.Encomiendas
-                .Include(e => e.ObjetoRuta)
-                .Where(e => e.Estado == "En oficina" && e.FechaLlegadaOficina != null)
+            ViewBag.RecepcionesRecientes = await recepcionesQuery
                 .OrderByDescending(e => e.FechaLlegadaOficina)
                 .Take(10)
                 .ToListAsync();
@@ -551,7 +576,7 @@ namespace SistemaChotaExpress.Controllers
             => Entregar(codigo, "oficina");
 
         [HttpGet]
-        public async Task<IActionResult> BuscarPorCodigoBarras(string codigo)
+        public async Task<IActionResult> BuscarPorCodigoBarras(string codigo, string? oficina = null)
         {
             if (string.IsNullOrWhiteSpace(codigo))
                 return Json(new { ok = false, mensaje = "Escanee o ingrese el código de barras de la boleta." });
@@ -560,7 +585,22 @@ namespace SistemaChotaExpress.Controllers
             if (enc == null)
                 return Json(new { ok = false, mensaje = $"No se encontró ninguna encomienda con el código '{codigo.Trim()}'." });
 
-            return Json(new { ok = true, encomienda = MapearEncomiendaJson(enc) });
+            string? agenciaFija = await ObtenerAgenciaFijaUsuarioAsync();
+            string? oficinaEfectiva = agenciaFija ?? (string.IsNullOrWhiteSpace(oficina) ? null : oficina.Trim());
+            bool destinoCorrecto = EsDestinoCorrectoParaOficina(enc, oficinaEfectiva);
+
+            string mensajeDestino = destinoCorrecto
+                ? string.Empty
+                : $"DESTINO INCORRECTO: Este paquete tiene como destino '{enc.ObjetoRuta?.Destino}', NO pertenece a la oficina '{oficinaEfectiva}'.";
+
+            return Json(new
+            {
+                ok = true,
+                destinoCorrecto,
+                oficinaEvaluada = oficinaEfectiva ?? "",
+                mensajeDestino,
+                encomienda = MapearEncomiendaJson(enc)
+            });
         }
 
         [HttpPost]
@@ -583,6 +623,19 @@ namespace SistemaChotaExpress.Controllers
             if (enc.Estado == "Entregado")
                 return Json(new { ok = false, motivo = "YA_ENTREGADO", mensaje = $"La encomienda {enc.CodigoSeguimiento} ya fue entregada el {enc.FechaEntrega:dd/MM/yyyy HH:mm}.", encomienda = MapearEncomiendaJson(enc) });
 
+            string? agenciaFija = await ObtenerAgenciaFijaUsuarioAsync();
+            string? oficinaEfectiva = agenciaFija ?? (string.IsNullOrWhiteSpace(oficinaEntrega) ? null : oficinaEntrega.Trim());
+            if (!EsDestinoCorrectoParaOficina(enc, oficinaEfectiva))
+            {
+                return Json(new
+                {
+                    ok = false,
+                    motivo = "DESTINO_INCORRECTO",
+                    mensaje = $"DESTINO INCORRECTO: El paquete {enc.CodigoSeguimiento} va dirigido a '{enc.ObjetoRuta?.Destino}', no puede entregarse en la oficina '{oficinaEfectiva}'.",
+                    encomienda = MapearEncomiendaJson(enc)
+                });
+            }
+
             if (string.IsNullOrWhiteSpace(enc.DniDestinatario) && string.IsNullOrWhiteSpace(enc.RucDestinatario))
                 return Json(new { ok = false, motivo = "SIN_DNI_REGISTRADO", mensaje = $"La encomienda {enc.CodigoSeguimiento} no tiene un DNI/RUC de destinatario registrado. Entrega bloqueada.", encomienda = MapearEncomiendaJson(enc) });
 
@@ -600,8 +653,8 @@ namespace SistemaChotaExpress.Controllers
             enc.Estado = "Entregado";
             enc.FechaEntrega = DateTime.UtcNow.AddHours(-5);
             enc.DniEntregaValidado = docValidado;
-            if (!string.IsNullOrWhiteSpace(oficinaEntrega))
-                enc.OficinaActual = oficinaEntrega.Trim();
+            if (!string.IsNullOrWhiteSpace(oficinaEfectiva))
+                enc.OficinaActual = oficinaEfectiva;
 
             await _context.SaveChangesAsync();
 
@@ -618,43 +671,75 @@ namespace SistemaChotaExpress.Controllers
         public async Task<IActionResult> RegistrarLlegadaOficina(string codigo, string oficina)
         {
             if (string.IsNullOrWhiteSpace(codigo))
-                return Json(new { ok = false, mensaje = "Escanee o ingrese el código de barras de la boleta." });
+                return Json(new { ok = false, motivo = "CODIGO_VACIO", mensaje = "Escanee o ingrese el código de barras de la boleta." });
 
-            if (string.IsNullOrWhiteSpace(oficina))
-                return Json(new { ok = false, mensaje = "Seleccione la oficina donde se está escaneando el paquete." });
+            string? agenciaFija = await ObtenerAgenciaFijaUsuarioAsync();
+            string oficinaLimpia = agenciaFija ?? (oficina?.Trim() ?? string.Empty);
+
+            if (string.IsNullOrWhiteSpace(oficinaLimpia))
+                return Json(new { ok = false, motivo = "OFICINA_VACIA", mensaje = "Seleccione la oficina donde se está escaneando el paquete." });
 
             var enc = await BuscarEncomiendaPorCodigoAsync(codigo);
             if (enc == null)
-                return Json(new { ok = false, mensaje = $"No se encontró ninguna boleta o encomienda con el código '{codigo.Trim()}'." });
+                return Json(new { ok = false, motivo = "NO_ENCONTRADO", mensaje = $"No se encontró ninguna boleta o encomienda con el código '{codigo.Trim()}'." });
 
             if (enc.Estado == "Anulado")
-                return Json(new { ok = false, mensaje = $"La encomienda {enc.CodigoSeguimiento} está ANULADA.", encomienda = MapearEncomiendaJson(enc) });
+                return Json(new { ok = false, motivo = "ANULADO", mensaje = $"La encomienda {enc.CodigoSeguimiento} está ANULADA.", encomienda = MapearEncomiendaJson(enc) });
 
             if (enc.Estado == "Entregado")
-                return Json(new { ok = false, mensaje = $"La encomienda {enc.CodigoSeguimiento} ya fue ENTREGADA anteriormente.", encomienda = MapearEncomiendaJson(enc) });
+                return Json(new { ok = false, motivo = "YA_ENTREGADO", mensaje = $"La encomienda {enc.CodigoSeguimiento} ya fue ENTREGADA anteriormente.", encomienda = MapearEncomiendaJson(enc) });
 
-            string oficinaLimpia = oficina.Trim();
+            if (!EsDestinoCorrectoParaOficina(enc, oficinaLimpia))
+            {
+                return Json(new
+                {
+                    ok = false,
+                    motivo = "DESTINO_INCORRECTO",
+                    esDestinoFinal = false,
+                    mensaje = $"DESTINO INCORRECTO: El paquete {enc.CodigoSeguimiento} tiene como destino '{enc.ObjetoRuta?.Destino}', NO corresponde a la oficina '{oficinaLimpia}'.",
+                    encomienda = MapearEncomiendaJson(enc)
+                });
+            }
+
             enc.OficinaActual = oficinaLimpia;
             enc.FechaLlegadaOficina = DateTime.UtcNow.AddHours(-5);
             enc.Estado = "En oficina";
 
             await _context.SaveChangesAsync();
 
-            string? destinoRuta = enc.ObjetoRuta?.Destino;
-            bool esDestinoFinal = !string.IsNullOrWhiteSpace(destinoRuta) &&
-                                  string.Equals(destinoRuta.Trim(), oficinaLimpia, StringComparison.OrdinalIgnoreCase);
-
-            string avisoDestino = esDestinoFinal
-                ? $"Llegó a su agencia destino ({oficinaLimpia}). Listo para entrega."
-                : $"Registrado en oficina {oficinaLimpia}" + (!string.IsNullOrWhiteSpace(destinoRuta) ? $" (Destino final: {destinoRuta})." : ".");
-
             return Json(new
             {
                 ok = true,
-                esDestinoFinal,
-                mensaje = $"{enc.CodigoSeguimiento} ({(enc.CantidadPaquetes < 1 ? 1 : enc.CantidadPaquetes)} paq.): {avisoDestino}",
+                esDestinoFinal = true,
+                mensaje = $"Destino correcto: {enc.CodigoSeguimiento} ({(enc.CantidadPaquetes < 1 ? 1 : enc.CantidadPaquetes)} paq.) recibido en oficina {oficinaLimpia}. Listo para entrega.",
                 encomienda = MapearEncomiendaJson(enc)
             });
+        }
+
+        public static bool EsDestinoCorrectoParaOficina(Encomienda enc, string? oficina)
+        {
+            if (enc == null || string.IsNullOrWhiteSpace(oficina) || string.IsNullOrWhiteSpace(enc.ObjetoRuta?.Destino))
+                return true;
+
+            return string.Equals(enc.ObjetoRuta.Destino.Trim(), oficina.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private async Task<string?> ObtenerAgenciaFijaUsuarioAsync()
+        {
+            if (User == null || User.Identity?.IsAuthenticated != true || User.IsInRole("Gerente"))
+                return null;
+
+            var emailActual = User.FindFirstValue(ClaimTypes.Email);
+            var nombreActual = User.Identity?.Name;
+            if (string.IsNullOrWhiteSpace(emailActual) && string.IsNullOrWhiteSpace(nombreActual))
+                return null;
+
+            var usuarioActual = await _context.Usuarios
+                .FirstOrDefaultAsync(u => u.Email == emailActual || u.Name == nombreActual);
+
+            return string.IsNullOrWhiteSpace(usuarioActual?.AgenciaAsignada)
+                ? null
+                : usuarioActual.AgenciaAsignada.Trim();
         }
 
         public static bool VerificarDocumentoEntrega(Encomienda enc, string? codigoEscaneado, out string documentoNormalizado)
