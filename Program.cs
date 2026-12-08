@@ -228,6 +228,8 @@ using (var scope = app.Services.CreateScope())
                     ALTER TABLE ""Encomiendas"" ADD COLUMN IF NOT EXISTS ""OficinaActual"" character varying(80);
                     ALTER TABLE ""Encomiendas"" ADD COLUMN IF NOT EXISTS ""FechaLlegadaOficina"" timestamp without time zone;
                     ALTER TABLE ""Encomiendas"" ADD COLUMN IF NOT EXISTS ""DniEntregaValidado"" character varying(20);
+                    ALTER TABLE ""Encomiendas"" ADD COLUMN IF NOT EXISTS ""UsuarioEntrega"" character varying(100);
+                    ALTER TABLE ""Encomiendas"" ADD COLUMN IF NOT EXISTS ""CodigoConstanciaEntrega"" character varying(30);
                     ALTER TABLE ""Buses"" ADD COLUMN IF NOT EXISTS ""NumeroLicencia"" character varying(20);
                     ALTER TABLE ""Buses"" ADD COLUMN IF NOT EXISTS ""Marca"" character varying(50) DEFAULT 'Toyota';
                     ALTER TABLE ""Usuarios"" ADD COLUMN IF NOT EXISTS ""AgenciaAsignada"" character varying(50);
@@ -269,6 +271,8 @@ using (var scope = app.Services.CreateScope())
                     IF COL_LENGTH('Encomiendas', 'OficinaActual') IS NULL ALTER TABLE Encomiendas ADD OficinaActual nvarchar(80) NULL;
                     IF COL_LENGTH('Encomiendas', 'FechaLlegadaOficina') IS NULL ALTER TABLE Encomiendas ADD FechaLlegadaOficina datetime2 NULL;
                     IF COL_LENGTH('Encomiendas', 'DniEntregaValidado') IS NULL ALTER TABLE Encomiendas ADD DniEntregaValidado nvarchar(20) NULL;
+                    IF COL_LENGTH('Encomiendas', 'UsuarioEntrega') IS NULL ALTER TABLE Encomiendas ADD UsuarioEntrega nvarchar(100) NULL;
+                    IF COL_LENGTH('Encomiendas', 'CodigoConstanciaEntrega') IS NULL ALTER TABLE Encomiendas ADD CodigoConstanciaEntrega nvarchar(30) NULL;
                     IF COL_LENGTH('Buses', 'NumeroLicencia') IS NULL ALTER TABLE Buses ADD NumeroLicencia nvarchar(20) NULL;
                     IF COL_LENGTH('Buses', 'Marca') IS NULL ALTER TABLE Buses ADD Marca nvarchar(50) NULL DEFAULT 'Toyota';
                     IF COL_LENGTH('Usuarios', 'AgenciaAsignada') IS NULL ALTER TABLE Usuarios ADD AgenciaAsignada nvarchar(50) NULL;

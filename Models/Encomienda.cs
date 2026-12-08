@@ -104,6 +104,14 @@ namespace SistemaChotaExpress.Models
         [Display(Name = "DNI Validado en Entrega")]
         public string? DniEntregaValidado { get; set; }
 
+        [StringLength(100)]
+        [Display(Name = "Entregado por")]
+        public string? UsuarioEntrega { get; set; }
+
+        [StringLength(30)]
+        [Display(Name = "Constancia de Entrega")]
+        public string? CodigoConstanciaEntrega { get; set; }
+
         [StringLength(300)]
         [Display(Name = "Observaciones")]
         public string? Observaciones { get; set; }

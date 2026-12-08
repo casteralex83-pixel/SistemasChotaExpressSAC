@@ -109,6 +109,16 @@
     </div>
 }
 
+<div class="d-flex gap-2 flex-wrap mb-3">
+    @{ var estAct = ViewBag.EstadoFiltro as string ?? "Todos"; }
+    <a asp-action="Index" asp-route-estado="Todos" class="btn btn-sm @(estAct == "Todos" ? "btn-warning text-dark fw-bold" : "btn-outline-secondary")">Todas</a>
+    <a asp-action="Index" asp-route-estado="Registrado" class="btn btn-sm @(estAct == "Registrado" ? "btn-secondary fw-bold" : "btn-outline-secondary")"><i class="fa-solid fa-box me-1"></i>En Origen</a>
+    <a asp-action="Index" asp-route-estado="En transito" class="btn btn-sm @(estAct == "En transito" ? "btn-info text-dark fw-bold" : "btn-outline-info")"><i class="fa-solid fa-truck-fast me-1"></i>En Tránsito</a>
+    <a asp-action="Index" asp-route-estado="En oficina" class="btn btn-sm @(estAct == "En oficina" ? "btn-primary fw-bold" : "btn-outline-primary")"><i class="fa-solid fa-warehouse me-1"></i>En Oficina (Destino)</a>
+    <a asp-action="Index" asp-route-estado="Entregado" class="btn btn-sm @(estAct == "Entregado" ? "btn-success fw-bold" : "btn-outline-success")"><i class="fa-solid fa-circle-check me-1"></i>Entregadas</a>
+    <a asp-action="Index" asp-route-estado="No reclamado" class="btn btn-sm @(estAct == "No reclamado" ? "btn-danger fw-bold" : "btn-outline-danger")">No Reclamadas</a>
+</div>
+
 <div class="card bg-dark border-glass">
     <div class="card-body p-0">
         @if (!Model.Any())
@@ -230,11 +240,18 @@
                                                 </button>
                                             </form>
                                         }
-                                        @if (enc.Estado == "En transito" || enc.Estado == "En oficina" || enc.Estado == "Registrado")
+                                        @if (enc.Estado == "En oficina")
                                         {
                                             <a asp-action="Entregar" asp-route-codigo="@enc.CodigoSeguimiento"
                                                class="btn btn-outline-success btn-sm px-2" title="Entregar escaneando DNI">
                                                 <i class="fa-solid fa-id-card"></i>
+                                            </a>
+                                        }
+                                        @if (enc.Estado == "Entregado")
+                                        {
+                                            <a asp-action="ConstanciaEntrega" asp-route-id="@enc.Id_Encomienda" target="_blank"
+                                               class="btn btn-outline-success btn-sm px-2" title="Imprimir Constancia / Sustento de Entrega">
+                                                <i class="fa-solid fa-file-shield"></i>
                                             </a>
                                         }
                                     </div>

@@ -518,11 +518,13 @@ namespace SistemaChotaExpress.Controllers
             enc.Estado = "Entregado";
             enc.FechaEntrega = DateTime.UtcNow.AddHours(-5);
             enc.DniEntregaValidado = docValidado;
+            enc.UsuarioEntrega = User?.Identity?.Name ?? "Ventanilla";
+            enc.CodigoConstanciaEntrega = $"ENT-{enc.FechaEntrega.Value:yyyyMMdd}-{enc.Id_Encomienda:D4}";
             if (!string.IsNullOrWhiteSpace(agenciaFija))
                 enc.OficinaActual = agenciaFija;
             await _context.SaveChangesAsync();
 
-            TempData["Exito"] = $"¡Entrega validada con DNI {docValidado}! Encomienda {enc.CodigoSeguimiento} entregada correctamente.";
+            TempData["Exito"] = $"¡DNI CORRECTO! Entrega validada con DNI {docValidado} (Constancia {enc.CodigoConstanciaEntrega}).";
             return RedirectToAction("Detalle", new { id });
         }
 
@@ -576,6 +578,124 @@ namespace SistemaChotaExpress.Controllers
             => Entregar(codigo, "oficina");
 
         [HttpGet]
+        public async Task<IActionResult> ConstanciaEntrega(int id)
+        {
+            var enc = await _context.Encomiendas
+                .Include(e => e.ObjetoRuta)
+                .Include(e => e.UsuarioRegistro)
+                .FirstOrDefaultAsync(e => e.Id_Encomienda == id);
+
+            if (enc == null) return NotFound();
+
+            if (enc.Estado != "Entregado")
+            {
+                TempData["Error"] = "La constancia de entrega solo está disponible para encomiendas ya entregadas.";
+                return RedirectToAction("Detalle", new { id });
+            }
+
+            if (string.IsNullOrWhiteSpace(enc.CodigoConstanciaEntrega))
+            {
+                var fechaRef = enc.FechaEntrega ?? enc.FechaRegistro;
+                enc.CodigoConstanciaEntrega = $"ENT-{fechaRef:yyyyMMdd}-{enc.Id_Encomienda:D4}";
+            }
+
+            return View("ConstanciaEntrega", enc);
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> BuscarParaEntrega(string? termino, string? oficina = null)
+        {
+            if (string.IsNullOrWhiteSpace(termino))
+                return Json(new { ok = false, mensaje = "Ingrese apellidos y nombres del destinatario, DNI o código de encomienda." });
+
+            string q = termino.Trim();
+            string qLower = q.ToLower();
+            string qUpper = q.ToUpperInvariant();
+
+            string? agenciaFija = await ObtenerAgenciaFijaUsuarioAsync();
+            string? oficinaEfectiva = agenciaFija ?? (string.IsNullOrWhiteSpace(oficina) ? null : oficina.Trim());
+
+            var resultados = new List<Encomienda>();
+
+            var exacto = await BuscarEncomiendaPorCodigoAsync(q);
+            if (exacto != null)
+            {
+                resultados.Add(exacto);
+            }
+            else
+            {
+                resultados = await _context.Encomiendas
+                    .Include(e => e.ObjetoRuta)
+                    .Include(e => e.UsuarioRegistro)
+                    .Where(e =>
+                        e.NombreDestinatario.ToLower().Contains(qLower) ||
+                        e.NombreRemitente.ToLower().Contains(qLower) ||
+                        e.CodigoSeguimiento.ToUpper().Contains(qUpper) ||
+                        (e.DniDestinatario != null && e.DniDestinatario.Contains(q)))
+                    .OrderByDescending(e => e.FechaRegistro)
+                    .Take(25)
+                    .ToListAsync();
+            }
+
+            if (!resultados.Any())
+                return Json(new { ok = false, mensaje = $"No se encontraron encomiendas para '{q}'." });
+
+            var items = resultados.Select(enc =>
+            {
+                bool destinoCorrecto = EsDestinoCorrectoParaOficina(enc, oficinaEfectiva);
+                string origen = enc.ObjetoRuta?.Origen ?? enc.OficinaActual ?? "Origen";
+                string destino = enc.ObjetoRuta?.Destino ?? "Destino";
+
+                string ubicacion;
+                string ubicacionTexto;
+                bool puedeEntregar = false;
+
+                if (enc.Estado == "Anulado")
+                {
+                    ubicacion = "ANULADO";
+                    ubicacionTexto = "Encomienda anulada";
+                }
+                else if (enc.Estado == "Entregado")
+                {
+                    ubicacion = "ENTREGADO";
+                    ubicacionTexto = $"Ya fue entregada el {enc.FechaEntrega:dd/MM/yyyy HH:mm} (DNI {enc.DniEntregaValidado ?? enc.DniDestinatario ?? "-"})";
+                }
+                else if (!destinoCorrecto)
+                {
+                    ubicacion = "DESTINO_INCORRECTO";
+                    ubicacionTexto = $"Destino incorrecto: va dirigida a {destino}, NO a {oficinaEfectiva}";
+                }
+                else if (enc.Estado == "En oficina")
+                {
+                    ubicacion = "EN_DESTINO";
+                    ubicacionTexto = $"En oficina destino ({enc.OficinaActual ?? destino}) — Lista para entrega con DNI";
+                    puedeEntregar = !string.IsNullOrWhiteSpace(enc.DniDestinatario) || !string.IsNullOrWhiteSpace(enc.RucDestinatario);
+                }
+                else if (enc.Estado == "En transito")
+                {
+                    ubicacion = "EN_TRANSITO";
+                    ubicacionTexto = $"En tránsito ({origen} → {destino}) — Aún no escaneada en oficina destino";
+                }
+                else
+                {
+                    ubicacion = "EN_ORIGEN";
+                    ubicacionTexto = $"En oficina de origen ({origen}) — Pendiente de viaje y llegada a destino";
+                }
+
+                return new
+                {
+                    ubicacion,
+                    ubicacionTexto,
+                    destinoCorrecto,
+                    puedeEntregar,
+                    encomienda = MapearEncomiendaJson(enc)
+                };
+            }).ToList();
+
+            return Json(new { ok = true, oficinaEvaluada = oficinaEfectiva ?? "", items });
+        }
+
+        [HttpGet]
         public async Task<IActionResult> BuscarPorCodigoBarras(string codigo, string? oficina = null)
         {
             if (string.IsNullOrWhiteSpace(codigo))
@@ -621,7 +741,13 @@ namespace SistemaChotaExpress.Controllers
                 return Json(new { ok = false, motivo = "ANULADO", mensaje = $"La encomienda {enc.CodigoSeguimiento} está ANULADA. No se puede entregar.", encomienda = MapearEncomiendaJson(enc) });
 
             if (enc.Estado == "Entregado")
-                return Json(new { ok = false, motivo = "YA_ENTREGADO", mensaje = $"La encomienda {enc.CodigoSeguimiento} ya fue entregada el {enc.FechaEntrega:dd/MM/yyyy HH:mm}.", encomienda = MapearEncomiendaJson(enc) });
+                return Json(new
+                {
+                    ok = false,
+                    motivo = "YA_ENTREGADO",
+                    mensaje = $"YA FUE ENTREGADA: Esta encomienda ({enc.CodigoSeguimiento}) fue entregada el {enc.FechaEntrega:dd/MM/yyyy HH:mm} con DNI {enc.DniEntregaValidado ?? enc.DniDestinatario ?? "-"} (Constancia: {enc.CodigoConstanciaEntrega ?? $"ENT-{enc.Id_Encomienda:D4}"}).",
+                    encomienda = MapearEncomiendaJson(enc)
+                });
 
             string? agenciaFija = await ObtenerAgenciaFijaUsuarioAsync();
             string? oficinaEfectiva = agenciaFija ?? (string.IsNullOrWhiteSpace(oficinaEntrega) ? null : oficinaEntrega.Trim());
@@ -631,7 +757,22 @@ namespace SistemaChotaExpress.Controllers
                 {
                     ok = false,
                     motivo = "DESTINO_INCORRECTO",
-                    mensaje = $"DESTINO INCORRECTO: El paquete {enc.CodigoSeguimiento} va dirigido a '{enc.ObjetoRuta?.Destino}', no puede entregarse en la oficina '{oficinaEfectiva}'.",
+                    mensaje = $"ORIGEN / DESTINO INCORRECTO DE ENCOMIENDA: El paquete {enc.CodigoSeguimiento} (Ruta: {enc.ObjetoRuta?.Origen ?? "-"} → {enc.ObjetoRuta?.Destino ?? "-"}) NO corresponde a la oficina '{oficinaEfectiva}'.",
+                    encomienda = MapearEncomiendaJson(enc)
+                });
+            }
+
+            if (enc.Estado != "En oficina")
+            {
+                string estadoTexto = enc.Estado == "Registrado"
+                    ? $"EN ORIGEN ({enc.ObjetoRuta?.Origen ?? enc.OficinaActual ?? "Origen"})"
+                    : "EN TRÁNSITO";
+
+                return Json(new
+                {
+                    ok = false,
+                    motivo = "NO_EN_OFICINA",
+                    mensaje = $"El paquete {enc.CodigoSeguimiento} todavía figura {estadoTexto}. Primero debe escanear su llegada en 'Recepción en Oficina' para confirmar que está en destino.",
                     encomienda = MapearEncomiendaJson(enc)
                 });
             }
@@ -653,6 +794,8 @@ namespace SistemaChotaExpress.Controllers
             enc.Estado = "Entregado";
             enc.FechaEntrega = DateTime.UtcNow.AddHours(-5);
             enc.DniEntregaValidado = docValidado;
+            enc.UsuarioEntrega = User?.Identity?.Name ?? "Ventanilla";
+            enc.CodigoConstanciaEntrega = $"ENT-{enc.FechaEntrega.Value:yyyyMMdd}-{enc.Id_Encomienda:D4}";
             if (!string.IsNullOrWhiteSpace(oficinaEfectiva))
                 enc.OficinaActual = oficinaEfectiva;
 
@@ -661,7 +804,7 @@ namespace SistemaChotaExpress.Controllers
             return Json(new
             {
                 ok = true,
-                mensaje = $"¡Entrega confirmada! {enc.CodigoSeguimiento} ({(enc.CantidadPaquetes < 1 ? 1 : enc.CantidadPaquetes)} paq.) entregado a {enc.NombreDestinatario} (DNI {docValidado}).",
+                mensaje = $"¡DNI CORRECTO! Entrega registrada (Constancia {enc.CodigoConstanciaEntrega}): {enc.CodigoSeguimiento} ({(enc.CantidadPaquetes < 1 ? 1 : enc.CantidadPaquetes)} paq.) entregado a {enc.NombreDestinatario} (DNI {docValidado}).",
                 encomienda = MapearEncomiendaJson(enc)
             });
         }
@@ -696,7 +839,7 @@ namespace SistemaChotaExpress.Controllers
                     ok = false,
                     motivo = "DESTINO_INCORRECTO",
                     esDestinoFinal = false,
-                    mensaje = $"DESTINO INCORRECTO: El paquete {enc.CodigoSeguimiento} tiene como destino '{enc.ObjetoRuta?.Destino}', NO corresponde a la oficina '{oficinaLimpia}'.",
+                    mensaje = $"ORIGEN / DESTINO INCORRECTO DE ENCOMIENDA: El paquete {enc.CodigoSeguimiento} (Ruta: {enc.ObjetoRuta?.Origen ?? "-"} → {enc.ObjetoRuta?.Destino ?? "-"}) NO corresponde a la oficina '{oficinaLimpia}'.",
                     encomienda = MapearEncomiendaJson(enc)
                 });
             }
@@ -850,11 +993,15 @@ namespace SistemaChotaExpress.Controllers
                 tieneDniRegistrado = !string.IsNullOrEmpty(docRaw),
                 dniEnmascarado,
                 dniEntregaValidado = enc.DniEntregaValidado,
+                usuarioEntrega = enc.UsuarioEntrega ?? "",
+                codigoConstanciaEntrega = enc.CodigoConstanciaEntrega ?? (enc.Estado == "Entregado" ? $"ENT-{(enc.FechaEntrega ?? enc.FechaRegistro):yyyyMMdd}-{enc.Id_Encomienda:D4}" : ""),
+                constanciaUrl = $"/Encomienda/ConstanciaEntrega/{enc.Id_Encomienda}",
                 descripcion = enc.Descripcion,
                 cantidadPaquetes = enc.CantidadPaquetes < 1 ? 1 : enc.CantidadPaquetes,
                 pesoKg = enc.PesoKg,
                 precioEnvio = enc.PrecioEnvio,
                 ruta = enc.ObjetoRuta != null ? $"{enc.ObjetoRuta.Origen} → {enc.ObjetoRuta.Destino}" : "-",
+                origen = enc.ObjetoRuta?.Origen ?? "",
                 destino = enc.ObjetoRuta?.Destino ?? "",
                 claveEnvio = enc.ClaveEnvio ?? "",
                 fechaRegistro = enc.FechaRegistro.ToString("dd/MM/yyyy HH:mm"),

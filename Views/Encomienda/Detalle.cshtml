@@ -25,6 +25,12 @@
             <a asp-action="Ticket" asp-route-id="@Model.Id_Encomienda" asp-route-formato="a4" target="_blank" class="btn btn-outline-light btn-sm">
                 <i class="fa-solid fa-file-invoice me-1"></i> Comprobante A4
             </a>
+            @if (Model.Estado == "Entregado")
+            {
+                <a asp-action="ConstanciaEntrega" asp-route-id="@Model.Id_Encomienda" target="_blank" class="btn btn-success btn-sm fw-bold">
+                    <i class="fa-solid fa-file-shield me-1"></i> Constancia de Entrega (Sustento)
+                </a>
+            }
 
             @if (puedeModificar)
             {
@@ -271,6 +277,14 @@
                         @if (!string.IsNullOrWhiteSpace(Model.DniEntregaValidado))
                         {
                             <small class="text-success d-block fw-bold">DNI validado: @Model.DniEntregaValidado</small>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(Model.CodigoConstanciaEntrega))
+                        {
+                            <small class="text-info d-block font-monospace">Constancia: @Model.CodigoConstanciaEntrega</small>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(Model.UsuarioEntrega))
+                        {
+                            <small class="text-muted d-block">Entregó: @Model.UsuarioEntrega</small>
                         }
                     </div>
                     <div class="col-md-3">
