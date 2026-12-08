@@ -302,28 +302,49 @@
 
     <div class="row g-3 g-lg-4 mb-4 fade-up-item d-3">
 
-        <div class="col-12 col-sm-6 col-lg-3">
+        <div class="col-12 col-md-6 col-lg-3">
             <a asp-controller="Encomienda" asp-action="Registrar" class="modulo-card-unified card-encomienda-reg">
                 <div>
                     <div class="card-top-row">
                         <div class="icon-box-sm icon-blue">
                             <i class="fa-solid fa-box"></i>
                         </div>
-                        <span class="pill-badge pill-blue">Recepción</span>
+                        <span class="pill-badge pill-blue">Enviar</span>
                     </div>
-                    <div class="card-title-text">Registrar Encomiendas</div>
+                    <div class="card-title-text">Enviar Encomiendas</div>
                     <div class="card-desc-text">
-                        Recepción de nuevos paquetes, registro de remitente y destinatario, tarifas y emisión de guías.
+                        Recepción de nuevos paquetes, cantidad de bultos, remitente, destinatario y emisión de boletas.
                     </div>
                 </div>
                 <div class="card-btn-action text-info">
-                    <span>Nuevo paquete</span>
+                    <span>Nuevo envío</span>
                     <i class="fa-solid fa-arrow-right"></i>
                 </div>
             </a>
         </div>
 
-        <div class="col-12 col-sm-6 col-lg-3">
+        <div class="col-12 col-md-6 col-lg-3">
+            <a asp-controller="Encomienda" asp-action="Entregar" class="modulo-card-unified card-encomienda-hist">
+                <div>
+                    <div class="card-top-row">
+                        <div class="icon-box-sm icon-amber">
+                            <i class="fa-solid fa-barcode"></i>
+                        </div>
+                        <span class="pill-badge pill-amber">Escáner DNI</span>
+                    </div>
+                    <div class="card-title-text">Entregar Paquetes</div>
+                    <div class="card-desc-text">
+                        Entrega validando código de barras del DNI y registro de llegada de boletas en oficina.
+                    </div>
+                </div>
+                <div class="card-btn-action text-success">
+                    <span>Abrir escáner</span>
+                    <i class="fa-solid fa-arrow-right"></i>
+                </div>
+            </a>
+        </div>
+
+        <div class="col-12 col-md-6 col-lg-3">
             <a asp-controller="Encomienda" asp-action="Index" class="modulo-card-unified card-encomienda-hist">
                 <div>
                     <div class="card-top-row">
@@ -334,7 +355,7 @@
                     </div>
                     <div class="card-title-text">Registro de Encomiendas</div>
                     <div class="card-desc-text">
-                        Listado completo de paquetes recibidos, seguimiento de envíos y control de entregas.
+                        Listado completo de paquetes recibidos, oficina actual, seguimiento y control de entregas.
                     </div>
                 </div>
                 <div class="card-btn-action text-warning">
@@ -344,7 +365,7 @@
             </a>
         </div>
 
-        <div class="col-12 col-sm-6 col-lg-3">
+        <div class="col-12 col-md-6 col-lg-3">
             <a asp-controller="Encomienda" asp-action="ManifiestoTurno" class="modulo-card-unified card-encomienda-manif">
                 <div>
                     <div class="card-top-row">
@@ -360,27 +381,6 @@
                 </div>
                 <div class="card-btn-action" style="color: #a78bfa;">
                     <span>Generar manifiesto</span>
-                    <i class="fa-solid fa-arrow-right"></i>
-                </div>
-            </a>
-        </div>
-
-        <div class="col-12 col-sm-6 col-lg-3">
-            <a asp-controller="Encomienda" asp-action="Escaneo" class="modulo-card-unified card-pasajes-historial">
-                <div>
-                    <div class="card-top-row">
-                        <div class="icon-box-sm icon-green">
-                            <i class="fa-solid fa-barcode"></i>
-                        </div>
-                        <span class="pill-badge pill-green">Escáner</span>
-                    </div>
-                    <div class="card-title-text">Escáner de Oficina y Entregas</div>
-                    <div class="card-desc-text">
-                        Escaneo de boletas al llegar a oficina y validación obligatoria de DNI para entregar encomiendas.
-                    </div>
-                </div>
-                <div class="card-btn-action text-success">
-                    <span>Abrir escáner</span>
                     <i class="fa-solid fa-arrow-right"></i>
                 </div>
             </a>

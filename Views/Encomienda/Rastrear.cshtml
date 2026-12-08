@@ -79,7 +79,7 @@
                                         else if (estados[i] == "En transito")
                                         { <i class="fa-solid fa-truck-fast text-white"></i> }
                                         else if (estados[i] == "En oficina")
-                                        { <i class="fa-solid fa-building text-white"></i> }
+                                        { <i class="fa-solid fa-warehouse text-white"></i> }
                                         else
                                         { <i class="fa-solid fa-circle-check text-white"></i> }
                                     </div>
@@ -87,7 +87,7 @@
                                 </div>
                                 @if (i < estados.Length - 1)
                                 {
-                                    <div style="height:2px;width:45px;background:@(i < estadoIdx && Model.Estado != "Anulado" ? "#F37021" : "rgba(255,255,255,0.1)")"></div>
+                                    <div style="height:2px;width:60px;background:@(i < estadoIdx && Model.Estado != "Anulado" ? "#F37021" : "rgba(255,255,255,0.1)")"></div>
                                 }
                             </div>
                         }
@@ -109,29 +109,26 @@
                         <div class="col-md-6">
                             <small class="text-muted d-block">Descripción del contenido</small>
                             <span class="text-white">@Model.Descripcion</span>
-                            <small class="d-block text-info">@Model.CantidadPaquetes @(Model.CantidadPaquetes == 1 ? "paquete" : "paquetes")</small>
+                            <small class="text-info d-block fw-semibold">Cantidad: @(Model.CantidadPaquetes < 1 ? 1 : Model.CantidadPaquetes) paquete(s)</small>
                         </div>
                         <div class="col-md-3">
-                            <small class="text-muted d-block">Ruta</small>
+                            <small class="text-muted d-block">Ruta / Oficina actual</small>
                             <span class="text-info">@(Model.ObjetoRuta != null ? $"{Model.ObjetoRuta.Origen} → {Model.ObjetoRuta.Destino}" : "-")</span>
+                            @if (!string.IsNullOrWhiteSpace(Model.OficinaActual))
+                            {
+                                <small class="text-primary fw-bold d-block mt-1">
+                                    <i class="fa-solid fa-warehouse me-1"></i>Oficina: @Model.OficinaActual
+                                    @if (Model.FechaLlegadaOficina.HasValue)
+                                    {
+                                        <span class="text-muted fw-normal">(@Model.FechaLlegadaOficina.Value.ToString("dd/MM HH:mm"))</span>
+                                    }
+                                </small>
+                            }
                         </div>
                         <div class="col-md-3">
                             <small class="text-muted d-block">Fecha de registro</small>
                             <span class="text-white">@Model.FechaRegistro.ToString("dd/MM/yyyy")</span>
                         </div>
-                        @if (!string.IsNullOrWhiteSpace(Model.OficinaActual) && Model.Estado != "Entregado")
-                        {
-                            <div class="col-12">
-                                <div class="alert alert-info border-0 mb-0">
-                                    <i class="fa-solid fa-building-circle-check me-2"></i>
-                                    Ubicación actual: <strong>Oficina @Model.OficinaActual</strong>
-                                    @if (Model.FechaLlegadaOficina.HasValue)
-                                    {
-                                        <span>(escaneado el <strong>@Model.FechaLlegadaOficina.Value.ToString("dd/MM/yyyy 'a las' HH:mm")</strong>)</span>
-                                    }
-                                </div>
-                            </div>
-                        }
                         @if (Model.FechaEntrega.HasValue)
                         {
                             <div class="col-12">

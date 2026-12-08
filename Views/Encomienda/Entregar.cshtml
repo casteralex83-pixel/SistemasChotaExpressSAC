@@ -1,0 +1,724 @@
+@{
+    var modoInicial = ViewBag.ModoInicial as string ?? "entrega";
+    var codigoInicial = ViewBag.CodigoInicial as string ?? "";
+    var agenciaUsuario = ViewBag.AgenciaUsuario as string ?? "";
+    var lugares = ViewBag.Lugares as List<string> ?? new List<string>();
+    var entregasRecientes = ViewBag.EntregasRecientes as List<SistemaChotaExpress.Models.Encomienda> ?? new List<SistemaChotaExpress.Models.Encomienda>();
+    var recepcionesRecientes = ViewBag.RecepcionesRecientes as List<SistemaChotaExpress.Models.Encomienda> ?? new List<SistemaChotaExpress.Models.Encomienda>();
+    ViewData["Title"] = modoInicial == "oficina" ? "Recepción en Oficina (Escáner)" : "Entregar Encomiendas";
+}
+
+<style>
+    .scanner-tab-btn {
+        border: 1px solid rgba(255,255,255,0.15);
+        background: rgba(255,255,255,0.05);
+        color: #cbd5e1;
+        font-weight: 700;
+        padding: 12px 20px;
+        border-radius: 12px;
+        transition: all 0.2s ease;
+    }
+    .scanner-tab-btn.active-entrega {
+        background: #10b981;
+        color: #06281e;
+        border-color: #10b981;
+        box-shadow: 0 4px 16px rgba(16, 185, 129, 0.35);
+    }
+    .scanner-tab-btn.active-oficina {
+        background: #3b82f6;
+        color: #ffffff;
+        border-color: #3b82f6;
+        box-shadow: 0 4px 16px rgba(59, 130, 246, 0.35);
+    }
+    .barcode-input {
+        font-family: 'Courier New', monospace;
+        letter-spacing: 1.5px;
+        font-weight: 800;
+        font-size: 1.1rem;
+    }
+    #readerCamara {
+        border-radius: 12px;
+        overflow: hidden;
+        background: #000;
+    }
+</style>
+
+<div class="row mb-4">
+    <div class="col-12 d-flex align-items-center justify-content-between flex-wrap gap-3">
+        <div>
+            <h1 class="h2 text-white fw-bold mb-1">
+                <i class="fa-solid fa-barcode me-2 text-warning"></i>Entrega y Control de Paquetes por Escáner
+            </h1>
+            <p class="text-muted mb-0">Valide el DNI del destinatario para entregar paquetes o escanee boletas para registrar su llegada a oficina</p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a asp-action="Registrar" class="btn btn-outline-warning btn-sm fw-bold px-3">
+                <i class="fa-solid fa-box me-1"></i> Enviar Paquete
+            </a>
+            <a asp-action="Index" class="btn btn-outline-light btn-sm px-3">
+                <i class="fa-solid fa-boxes-stacked me-1"></i> Registro de Encomiendas
+            </a>
+        </div>
+    </div>
+</div>
+
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger border-0 mb-3">
+        <i class="fa-solid fa-triangle-exclamation me-2"></i>@TempData["Error"]
+    </div>
+}
+@if (TempData["Exito"] != null)
+{
+    <div class="alert alert-success border-0 mb-3">
+        <i class="fa-solid fa-circle-check me-2"></i>@TempData["Exito"]
+    </div>
+}
+
+<form id="antiForgeryForm" class="d-none">
+    @Html.AntiForgeryToken()
+</form>
+
+<div class="d-flex gap-2 flex-wrap mb-4">
+    <button type="button" id="tabEntrega" class="scanner-tab-btn @(modoInicial == "entrega" ? "active-entrega" : "")" onclick="cambiarModo('entrega')">
+        <i class="fa-solid fa-hand-holding-box me-2"></i>1. Entregar Paquete (Validar DNI)
+    </button>
+    <button type="button" id="tabOficina" class="scanner-tab-btn @(modoInicial == "oficina" ? "active-oficina" : "")" onclick="cambiarModo('oficina')">
+        <i class="fa-solid fa-warehouse me-2"></i>2. Recepción en Oficina (Escanear Boletas)
+    </button>
+</div>
+
+<div id="modalCamaraWrap" class="card bg-dark border-warning mb-4 d-none">
+    <div class="card-header bg-transparent border-secondary d-flex justify-content-between align-items-center">
+        <h6 class="text-warning mb-0"><i class="fa-solid fa-camera me-2"></i>Escáner por Cámara <span id="lblDestinoCamara" class="text-muted small ms-2"></span></h6>
+        <button type="button" class="btn btn-sm btn-outline-danger" onclick="cerrarCamara()">
+            <i class="fa-solid fa-xmark me-1"></i> Cerrar Cámara
+        </button>
+    </div>
+    <div class="card-body">
+        <div id="readerCamara" style="max-width: 460px; margin: 0 auto;"></div>
+        <p class="text-center text-muted small mt-2 mb-0">Apunta la cámara al código de barras de la boleta o del DNI.</p>
+    </div>
+</div>
+
+<div id="panelEntrega" class="@(modoInicial == "entrega" ? "" : "d-none")">
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card bg-dark border-glass h-100">
+                <div class="card-header bg-transparent border-secondary">
+                    <h5 class="text-success mb-0 fw-bold">
+                        <i class="fa-solid fa-id-card me-2"></i>Entrega Segura con Verificación de DNI
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label for="cboOficinaEntrega" class="form-label text-muted small fw-bold">Oficina donde se entrega</label>
+                        <select id="cboOficinaEntrega" class="form-select bg-secondary border-0 text-white">
+                            <option value="">-- Seleccionar oficina (opcional) --</option>
+                            @foreach (var lugar in lugares)
+                            {
+                                var sel = string.Equals(lugar, agenciaUsuario, StringComparison.OrdinalIgnoreCase);
+                                <option value="@lugar" selected="@sel">@lugar</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="txtCodigoEntrega" class="form-label text-warning small fw-bold">
+                            Paso 1: Escanear Código de Barras de la Boleta / Paquete
+                        </label>
+                        <div class="input-group input-group-lg">
+                            <span class="input-group-text bg-secondary border-0 text-warning">
+                                <i class="fa-solid fa-barcode"></i>
+                            </span>
+                            <input type="text" id="txtCodigoEntrega" class="form-control bg-secondary border-0 text-white barcode-input"
+                                   placeholder="Ej: ENC-0001 o B001-000001" value="@codigoInicial" autocomplete="off">
+                            <button type="button" class="btn btn-outline-warning" onclick="abrirCamara('codigoEntrega')" title="Escanear con cámara">
+                                <i class="fa-solid fa-camera"></i>
+                            </button>
+                            <button type="button" class="btn btn-warning fw-bold" onclick="buscarPaqueteEntrega()">
+                                Buscar
+                            </button>
+                        </div>
+                        <small class="text-muted">Compatible con lector USB automático o cámara.</small>
+                    </div>
+
+                    <div id="bloqueDniEntrega" class="p-3 rounded border border-secondary mb-3" style="background: rgba(255,255,255,0.03);">
+                        <label for="txtDniEscaneado" class="form-label text-info small fw-bold">
+                            Paso 2: Escanear Código de Barras del DNI del Destinatario
+                        </label>
+                        <div class="input-group input-group-lg">
+                            <span class="input-group-text bg-secondary border-0 text-info">
+                                <i class="fa-solid fa-id-card"></i>
+                            </span>
+                            <input type="text" id="txtDniEscaneado" class="form-control bg-secondary border-0 text-white barcode-input"
+                                   placeholder="Escanee el DNI aquí..." autocomplete="off" disabled>
+                            <button type="button" id="btnCamaraDni" class="btn btn-outline-info" onclick="abrirCamara('dniEntrega')" title="Escanear DNI con cámara" disabled>
+                                <i class="fa-solid fa-camera"></i>
+                            </button>
+                            <button type="button" id="btnConfirmarEntregaDni" class="btn btn-success fw-bold" onclick="confirmarEntregaPorDni()" disabled>
+                                <i class="fa-solid fa-circle-check me-1"></i> Entregar
+                            </button>
+                        </div>
+                        <small class="text-muted d-block mt-1">
+                            Si el DNI escaneado no coincide con el destinatario registrado, la entrega será rechazada automáticamente.
+                        </small>
+                    </div>
+
+                    <div id="alertaResultadoEntrega" class="d-none"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card bg-dark border-glass h-100">
+                <div class="card-header bg-transparent border-secondary d-flex justify-content-between align-items-center">
+                    <h5 class="text-white mb-0 fw-bold"><i class="fa-solid fa-box-open me-2 text-warning"></i>Datos del Paquete Escaneado</h5>
+                    <span id="badgeEstadoPaquete" class="badge bg-secondary">Sin escanear</span>
+                </div>
+                <div class="card-body" id="panelDetallePaquete">
+                    <div class="text-center text-muted py-5">
+                        <i class="fa-solid fa-qrcode fa-3x mb-3 opacity-50"></i>
+                        <p class="mb-0">Escanee la boleta o el código de barras del paquete para verificar al destinatario y autorizar la entrega.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="card bg-dark border-glass">
+                <div class="card-header bg-transparent border-secondary">
+                    <h6 class="text-white mb-0"><i class="fa-solid fa-clock-rotate-left me-2 text-success"></i>Últimas Entregas Validadas con DNI</h6>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-dark table-hover mb-0 align-middle" id="tablaEntregasRecientes">
+                            <thead>
+                                <tr class="text-muted small text-uppercase border-secondary">
+                                    <th>Código</th>
+                                    <th>Destinatario</th>
+                                    <th>DNI Validado</th>
+                                    <th>Cant. Paquetes</th>
+                                    <th>Ruta</th>
+                                    <th>Oficina</th>
+                                    <th>Fecha Entrega</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!entregasRecientes.Any())
+                                {
+                                    <tr id="filaSinEntregas"><td colspan="7" class="text-center text-muted py-3">Aún no hay entregas registradas con escáner.</td></tr>
+                                }
+                                else
+                                {
+                                    foreach (var item in entregasRecientes)
+                                    {
+                                        <tr>
+                                            <td><span class="badge bg-warning text-dark fw-bold">@item.CodigoSeguimiento</span></td>
+                                            <td class="fw-semibold">@item.NombreDestinatario</td>
+                                            <td><span class="badge bg-success font-monospace">@(item.DniEntregaValidado ?? item.DniDestinatario ?? "-")</span></td>
+                                            <td>@(item.CantidadPaquetes < 1 ? 1 : item.CantidadPaquetes) paq.</td>
+                                            <td>@(item.ObjetoRuta != null ? $"{item.ObjetoRuta.Origen} → {item.ObjetoRuta.Destino}" : "-")</td>
+                                            <td>@(item.OficinaActual ?? "-")</td>
+                                            <td><small class="text-muted">@item.FechaEntrega?.ToString("dd/MM/yyyy HH:mm")</small></td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="panelOficina" class="@(modoInicial == "oficina" ? "" : "d-none")">
+    <div class="row g-4">
+        <div class="col-lg-5">
+            <div class="card bg-dark border-glass h-100">
+                <div class="card-header bg-transparent border-secondary">
+                    <h5 class="text-info mb-0 fw-bold">
+                        <i class="fa-solid fa-warehouse me-2"></i>Recepción de Paquetes en Oficina
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label for="cboOficinaRecepcion" class="form-label text-info small fw-bold">
+                            1. Oficina donde se reciben las boletas <span class="text-danger">*</span>
+                        </label>
+                        <select id="cboOficinaRecepcion" class="form-select form-select-lg bg-secondary border-0 text-white fw-bold">
+                            <option value="">-- Seleccione esta oficina --</option>
+                            @foreach (var lugar in lugares)
+                            {
+                                var sel = string.Equals(lugar, agenciaUsuario, StringComparison.OrdinalIgnoreCase);
+                                <option value="@lugar" selected="@sel">@lugar</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="txtCodigoOficina" class="form-label text-warning small fw-bold">
+                            2. Escanear Código de Barras de la Boleta
+                        </label>
+                        <div class="input-group input-group-lg">
+                            <span class="input-group-text bg-secondary border-0 text-info">
+                                <i class="fa-solid fa-barcode"></i>
+                            </span>
+                            <input type="text" id="txtCodigoOficina" class="form-control bg-secondary border-0 text-white barcode-input"
+                                   placeholder="Escanee la boleta del paquete..." autocomplete="off">
+                            <button type="button" class="btn btn-outline-info" onclick="abrirCamara('codigoOficina')" title="Escanear boleta con cámara">
+                                <i class="fa-solid fa-camera"></i>
+                            </button>
+                            <button type="button" class="btn btn-info fw-bold text-dark" onclick="registrarEnOficina()">
+                                Registrar
+                            </button>
+                        </div>
+                        <small class="text-muted">Cada escaneo actualiza al instante la ubicación del paquete a esta oficina.</small>
+                    </div>
+
+                    <div id="alertaResultadoOficina" class="d-none"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="card bg-dark border-glass h-100">
+                <div class="card-header bg-transparent border-secondary d-flex justify-content-between align-items-center">
+                    <h6 class="text-white mb-0"><i class="fa-solid fa-list-check me-2 text-info"></i>Paquetes Registrados en Oficina</h6>
+                    <span class="badge bg-info text-dark" id="contadorOficina">@recepcionesRecientes.Count() registrados</span>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-dark table-hover mb-0 align-middle" id="tablaRecepcionOficina">
+                            <thead>
+                                <tr class="text-muted small text-uppercase border-secondary">
+                                    <th>Código</th>
+                                    <th>Boleta</th>
+                                    <th>Destinatario</th>
+                                    <th>Paq.</th>
+                                    <th>Oficina Actual</th>
+                                    <th>Destino Final</th>
+                                    <th>Hora</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!recepcionesRecientes.Any())
+                                {
+                                    <tr id="filaSinRecepciones"><td colspan="7" class="text-center text-muted py-4">Escanee la boleta de un paquete para marcar su llegada a oficina.</td></tr>
+                                }
+                                else
+                                {
+                                    foreach (var item in recepcionesRecientes)
+                                    {
+                                        <tr>
+                                            <td><span class="badge bg-warning text-dark fw-bold">@item.CodigoSeguimiento</span></td>
+                                            <td class="font-monospace small">@item.NumeroComprobante</td>
+                                            <td>@item.NombreDestinatario</td>
+                                            <td>@(item.CantidadPaquetes < 1 ? 1 : item.CantidadPaquetes)</td>
+                                            <td><span class="badge bg-primary">@item.OficinaActual</span></td>
+                                            <td>@(item.ObjetoRuta?.Destino ?? "-")</td>
+                                            <td><small class="text-muted">@item.FechaLlegadaOficina?.ToString("dd/MM HH:mm")</small></td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <script>
+        let modoActual = "@modoInicial";
+        let paqueteActual = null;
+        let html5Scanner = null;
+        let destinoCamara = null;
+
+        function getToken() {
+            const el = document.querySelector('#antiForgeryForm input[name="__RequestVerificationToken"]');
+            return el ? el.value : '';
+        }
+
+        function reproducirTono(esExito) {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = esExito ? 'sine' : 'sawtooth';
+                osc.frequency.value = esExito ? 880 : 220;
+                gain.gain.setValueAtTime(0.15, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (esExito ? 0.18 : 0.45));
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + (esExito ? 0.18 : 0.45));
+            } catch (e) { }
+        }
+
+        function cambiarModo(nuevoModo) {
+            modoActual = nuevoModo;
+            const panelEntrega = document.getElementById('panelEntrega');
+            const panelOficina = document.getElementById('panelOficina');
+            const tabEntrega = document.getElementById('tabEntrega');
+            const tabOficina = document.getElementById('tabOficina');
+
+            if (nuevoModo === 'oficina') {
+                panelEntrega.classList.add('d-none');
+                panelOficina.classList.remove('d-none');
+                tabEntrega.classList.remove('active-entrega');
+                tabOficina.classList.add('active-oficina');
+                setTimeout(() => document.getElementById('txtCodigoOficina')?.focus(), 100);
+            } else {
+                panelOficina.classList.add('d-none');
+                panelEntrega.classList.remove('d-none');
+                tabOficina.classList.remove('active-oficina');
+                tabEntrega.classList.add('active-entrega');
+                setTimeout(() => document.getElementById('txtCodigoEntrega')?.focus(), 100);
+            }
+        }
+
+        async function buscarPaqueteEntrega() {
+            const codigo = document.getElementById('txtCodigoEntrega').value.trim();
+            const alerta = document.getElementById('alertaResultadoEntrega');
+            alerta.classList.add('d-none');
+
+            if (!codigo) {
+                mostrarAlertaEntrega(false, 'Escanee o ingrese el código de barras de la boleta.');
+                return;
+            }
+
+            try {
+                const resp = await fetch(`/Encomienda/BuscarPorCodigoBarras?codigo=${encodeURIComponent(codigo)}`);
+                const data = await resp.json();
+
+                if (!data.ok) {
+                    paqueteActual = null;
+                    deshabilitarDni(true);
+                    renderDetallePaquete(null);
+                    reproducirTono(false);
+                    mostrarAlertaEntrega(false, data.mensaje);
+                    document.getElementById('txtCodigoEntrega').select();
+                    return;
+                }
+
+                paqueteActual = data.encomienda;
+                renderDetallePaquete(paqueteActual);
+
+                if (paqueteActual.estado === 'Entregado') {
+                    deshabilitarDni(true);
+                    reproducirTono(false);
+                    mostrarAlertaEntrega(false, `Esta encomienda ya fue entregada el ${paqueteActual.fechaEntrega || ''}.`);
+                } else if (paqueteActual.estado === 'Anulado') {
+                    deshabilitarDni(true);
+                    reproducirTono(false);
+                    mostrarAlertaEntrega(false, 'Esta encomienda está ANULADA. No se puede entregar.');
+                } else if (!paqueteActual.tieneDniRegistrado) {
+                    deshabilitarDni(true);
+                    reproducirTono(false);
+                    mostrarAlertaEntrega(false, 'Esta encomienda no tiene un DNI de destinatario registrado. No se autoriza la entrega.');
+                } else {
+                    deshabilitarDni(false);
+                    reproducirTono(true);
+                    const dniInput = document.getElementById('txtDniEscaneado');
+                    dniInput.value = '';
+                    dniInput.focus();
+                }
+            } catch (err) {
+                mostrarAlertaEntrega(false, 'Error de conexión al buscar el paquete.');
+            }
+        }
+
+        function deshabilitarDni(bloquear) {
+            document.getElementById('txtDniEscaneado').disabled = bloquear;
+            document.getElementById('btnCamaraDni').disabled = bloquear;
+            document.getElementById('btnConfirmarEntregaDni').disabled = bloquear;
+        }
+
+        function renderDetallePaquete(enc) {
+            const panel = document.getElementById('panelDetallePaquete');
+            const badge = document.getElementById('badgeEstadoPaquete');
+
+            if (!enc) {
+                badge.className = 'badge bg-secondary';
+                badge.textContent = 'No encontrado';
+                panel.innerHTML = `<div class="text-center text-muted py-5">
+                    <i class="fa-solid fa-box-open fa-3x mb-3 opacity-50"></i>
+                    <p class="mb-0">No hay paquete seleccionado.</p></div>`;
+                return;
+            }
+
+            badge.className = 'badge ' + (
+                enc.estado === 'Entregado' ? 'bg-success' :
+                enc.estado === 'En oficina' ? 'bg-primary' :
+                enc.estado === 'En transito' ? 'bg-info text-dark' :
+                enc.estado === 'Anulado' ? 'bg-danger' : 'bg-secondary');
+            badge.textContent = enc.estado;
+
+            panel.innerHTML = `
+                <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-secondary">
+                    <div>
+                        <span class="badge bg-warning text-dark fs-6 fw-bold">${enc.codigoSeguimiento}</span>
+                        <span class="badge bg-dark border border-secondary ms-1 font-monospace">${enc.tipoComprobante}: ${enc.numeroComprobante}</span>
+                    </div>
+                    <span class="badge bg-info text-dark fs-6">${enc.cantidadPaquetes} paquete(s)</span>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <div class="p-2 rounded" style="background:rgba(13,202,240,0.08); border:1px solid rgba(13,202,240,0.25);">
+                            <small class="text-info d-block text-uppercase fw-bold">Destinatario Autorizado</small>
+                            <div class="text-white fw-bold">${enc.nombreDestinatario}</div>
+                            <small class="text-muted">DNI registrado: <strong class="text-warning font-monospace">${enc.dniEnmascarado}</strong></small>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="p-2 rounded" style="background:rgba(255,165,0,0.08); border:1px solid rgba(255,165,0,0.25);">
+                            <small class="text-warning d-block text-uppercase fw-bold">Remitente & Ruta</small>
+                            <div class="text-white fw-semibold">${enc.nombreRemitente}</div>
+                            <small class="text-info">${enc.ruta}</small>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <small class="text-muted d-block">Contenido</small>
+                        <span class="text-white fw-semibold">${enc.descripcion}</span>
+                    </div>
+                    <div class="col-md-6">
+                        <small class="text-muted d-block">Oficina Actual</small>
+                        <span class="text-white fw-semibold">${enc.oficinaActual}</span>
+                        ${enc.fechaLlegadaOficina ? `<small class="text-muted d-block">Llegada: ${enc.fechaLlegadaOficina}</small>` : ''}
+                    </div>
+                </div>`;
+        }
+
+        async function confirmarEntregaPorDni() {
+            if (!paqueteActual) {
+                mostrarAlertaEntrega(false, 'Primero escanee el código de barras de la encomienda.');
+                return;
+            }
+
+            const dniEscaneado = document.getElementById('txtDniEscaneado').value.trim();
+            const oficinaEntrega = document.getElementById('cboOficinaEntrega').value;
+
+            if (!dniEscaneado) {
+                mostrarAlertaEntrega(false, 'Debe escanear el DNI del destinatario para realizar la entrega.');
+                document.getElementById('txtDniEscaneado').focus();
+                return;
+            }
+
+            const formData = new URLSearchParams();
+            formData.append('codigo', paqueteActual.codigoSeguimiento);
+            formData.append('dniEscaneado', dniEscaneado);
+            formData.append('oficinaEntrega', oficinaEntrega);
+            formData.append('__RequestVerificationToken', getToken());
+
+            try {
+                const resp = await fetch('/Encomienda/EntregarConDni', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: formData.toString()
+                });
+                const data = await resp.json();
+
+                if (!data.ok) {
+                    reproducirTono(false);
+                    mostrarAlertaEntrega(false, data.mensaje);
+                    const dniInput = document.getElementById('txtDniEscaneado');
+                    dniInput.value = '';
+                    dniInput.focus();
+                    return;
+                }
+
+                reproducirTono(true);
+                paqueteActual = data.encomienda;
+                renderDetallePaquete(paqueteActual);
+                deshabilitarDni(true);
+                mostrarAlertaEntrega(true, data.mensaje);
+                agregarFilaEntrega(paqueteActual);
+
+                document.getElementById('txtDniEscaneado').value = '';
+                document.getElementById('txtCodigoEntrega').value = '';
+                setTimeout(() => document.getElementById('txtCodigoEntrega').focus(), 200);
+            } catch (err) {
+                mostrarAlertaEntrega(false, 'Error de red al validar la entrega.');
+            }
+        }
+
+        function mostrarAlertaEntrega(esExito, msg) {
+            const div = document.getElementById('alertaResultadoEntrega');
+            div.className = esExito
+                ? 'alert alert-success border-0 fw-bold mb-0'
+                : 'alert alert-danger border-0 fw-bold mb-0';
+            div.innerHTML = `<i class="fa-solid ${esExito ? 'fa-circle-check' : 'fa-shield-xmark'} me-2"></i>${msg}`;
+        }
+
+        function agregarFilaEntrega(enc) {
+            const tbody = document.querySelector('#tablaEntregasRecientes tbody');
+            const vacia = document.getElementById('filaSinEntregas');
+            if (vacia) vacia.remove();
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><span class="badge bg-warning text-dark fw-bold">${enc.codigoSeguimiento}</span></td>
+                <td class="fw-semibold">${enc.nombreDestinatario}</td>
+                <td><span class="badge bg-success font-monospace">${enc.dniEntregaValidado || '-'}</span></td>
+                <td>${enc.cantidadPaquetes} paq.</td>
+                <td>${enc.ruta}</td>
+                <td>${enc.oficinaActual || '-'}</td>
+                <td><small class="text-muted">${enc.fechaEntrega || 'Ahora'}</small></td>`;
+            tbody.prepend(tr);
+        }
+
+        async function registrarEnOficina() {
+            const oficina = document.getElementById('cboOficinaRecepcion').value.trim();
+            const codigo = document.getElementById('txtCodigoOficina').value.trim();
+            const alerta = document.getElementById('alertaResultadoOficina');
+
+            if (!oficina) {
+                mostrarAlertaOficina(false, 'Seleccione primero la oficina donde se reciben los paquetes.');
+                document.getElementById('cboOficinaRecepcion').focus();
+                return;
+            }
+            if (!codigo) {
+                mostrarAlertaOficina(false, 'Escanee el código de barras de la boleta.');
+                document.getElementById('txtCodigoOficina').focus();
+                return;
+            }
+
+            const formData = new URLSearchParams();
+            formData.append('codigo', codigo);
+            formData.append('oficina', oficina);
+            formData.append('__RequestVerificationToken', getToken());
+
+            try {
+                const resp = await fetch('/Encomienda/RegistrarLlegadaOficina', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: formData.toString()
+                });
+                const data = await resp.json();
+
+                if (!data.ok) {
+                    reproducirTono(false);
+                    mostrarAlertaOficina(false, data.mensaje);
+                    document.getElementById('txtCodigoOficina').select();
+                    return;
+                }
+
+                reproducirTono(true);
+                mostrarAlertaOficina(true, data.mensaje);
+                agregarFilaRecepcion(data.encomienda);
+                document.getElementById('txtCodigoOficina').value = '';
+                document.getElementById('txtCodigoOficina').focus();
+            } catch (err) {
+                mostrarAlertaOficina(false, 'Error de red al registrar llegada a oficina.');
+            }
+        }
+
+        function mostrarAlertaOficina(esExito, msg) {
+            const div = document.getElementById('alertaResultadoOficina');
+            div.className = esExito
+                ? 'alert alert-success border-0 fw-bold mb-0'
+                : 'alert alert-danger border-0 fw-bold mb-0';
+            div.innerHTML = `<i class="fa-solid ${esExito ? 'fa-circle-check' : 'fa-triangle-exclamation'} me-2"></i>${msg}`;
+        }
+
+        function agregarFilaRecepcion(enc) {
+            const tbody = document.querySelector('#tablaRecepcionOficina tbody');
+            const vacia = document.getElementById('filaSinRecepciones');
+            if (vacia) vacia.remove();
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><span class="badge bg-warning text-dark fw-bold">${enc.codigoSeguimiento}</span></td>
+                <td class="font-monospace small">${enc.numeroComprobante}</td>
+                <td>${enc.nombreDestinatario}</td>
+                <td>${enc.cantidadPaquetes}</td>
+                <td><span class="badge bg-primary">${enc.oficinaActual}</span></td>
+                <td>${enc.destino || '-'}</td>
+                <td><small class="text-muted">${enc.fechaLlegadaOficina || 'Ahora'}</small></td>`;
+            tbody.prepend(tr);
+
+            const contador = document.getElementById('contadorOficina');
+            contador.textContent = `${tbody.querySelectorAll('tr').length} registrados`;
+        }
+
+        async function abrirCamara(destino) {
+            if (typeof Html5Qrcode === 'undefined') {
+                alert('La librería de cámara no se pudo cargar. Use el lector de código de barras USB o ingrese el código.');
+                return;
+            }
+
+            destinoCamara = destino;
+            const wrap = document.getElementById('modalCamaraWrap');
+            const lbl = document.getElementById('lblDestinoCamara');
+            lbl.textContent = destino === 'dniEntrega' ? '(Escaneando DNI)' : '(Escaneando Boleta)';
+            wrap.classList.remove('d-none');
+
+            await cerrarCamara(false);
+
+            html5Scanner = new Html5Qrcode('readerCamara');
+            try {
+                await html5Scanner.start(
+                    { facingMode: 'environment' },
+                    { fps: 10, qrbox: { width: 280, height: 140 } },
+                    (decodedText) => {
+                        cerrarCamara();
+                        if (destinoCamara === 'codigoEntrega') {
+                            document.getElementById('txtCodigoEntrega').value = decodedText.trim();
+                            buscarPaqueteEntrega();
+                        } else if (destinoCamara === 'dniEntrega') {
+                            document.getElementById('txtDniEscaneado').value = decodedText.trim();
+                            confirmarEntregaPorDni();
+                        } else if (destinoCamara === 'codigoOficina') {
+                            document.getElementById('txtCodigoOficina').value = decodedText.trim();
+                            registrarEnOficina();
+                        }
+                    },
+                    () => { }
+                );
+            } catch (err) {
+                wrap.classList.add('d-none');
+                alert('No se pudo acceder a la cámara. Verifique permisos o use el lector físico de código de barras.');
+            }
+        }
+
+        async function cerrarCamara(ocultar = true) {
+            if (html5Scanner) {
+                try {
+                    if (html5Scanner.isScanning) {
+                        await html5Scanner.stop();
+                    }
+                    html5Scanner.clear();
+                } catch (e) { }
+                html5Scanner = null;
+            }
+            if (ocultar) {
+                document.getElementById('modalCamaraWrap').classList.add('d-none');
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('txtCodigoEntrega').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { e.preventDefault(); buscarPaqueteEntrega(); }
+            });
+            document.getElementById('txtDniEscaneado').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { e.preventDefault(); confirmarEntregaPorDni(); }
+            });
+            document.getElementById('txtCodigoOficina').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { e.preventDefault(); registrarEnOficina(); }
+            });
+
+            if (modoActual === 'oficina') {
+                document.getElementById('txtCodigoOficina').focus();
+            } else if (document.getElementById('txtCodigoEntrega').value.trim()) {
+                buscarPaqueteEntrega();
+            } else {
+                document.getElementById('txtCodigoEntrega').focus();
+            }
+        });
+    </script>
+}

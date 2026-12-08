@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Claims;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -36,15 +36,19 @@ namespace SistemaChotaExpress.Controllers
 
                 if (!User.IsInRole("Gerente"))
                 {
-                    var usuarioActual = await ObtenerUsuarioActualAsync();
+                    var emailActual = User.FindFirstValue(ClaimTypes.Email);
+                    var nombreActual = User.Identity?.Name;
+                    var usuarioActual = await _context.Usuarios
+                        .FirstOrDefaultAsync(u => u.Email == emailActual || u.Name == nombreActual);
                     if (usuarioActual != null)
                     {
-                        var agencia = (usuarioActual.AgenciaAsignada ?? "").Trim().ToLower();
-                        query = query.Where(e =>
-                            e.Id_Usuario == usuarioActual.Id_Usuario ||
-                            (!string.IsNullOrEmpty(agencia) &&
-                             ((e.OficinaActual != null && e.OficinaActual.ToLower() == agencia) ||
-                              (e.ObjetoRuta != null && e.ObjetoRuta.Destino.ToLower() == agencia))));
+                        var agencia = usuarioActual.AgenciaAsignada;
+                        query = string.IsNullOrWhiteSpace(agencia)
+                            ? query.Where(e => e.Id_Usuario == usuarioActual.Id_Usuario)
+                            : query.Where(e =>
+                                e.Id_Usuario == usuarioActual.Id_Usuario ||
+                                e.OficinaActual == agencia ||
+                                (e.ObjetoRuta != null && e.ObjetoRuta.Destino == agencia));
                     }
                 }
 
@@ -78,141 +82,16 @@ namespace SistemaChotaExpress.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Escaneo(string? codigo = null, string? modo = null)
-        {
-            var usuarioActual = await ObtenerUsuarioActualAsync();
-            var lugares = GeneradorViajesService.LugaresOficiales.OrderBy(l => l).ToList();
-
-            ViewBag.Lugares = lugares;
-            ViewBag.AgenciaUsuario = usuarioActual?.AgenciaAsignada ?? "";
-            ViewBag.CodigoInicial = codigo ?? "";
-            ViewBag.ModoInicial = string.Equals(modo, "entregar", StringComparison.OrdinalIgnoreCase) ? "entregar" : "oficina";
-
-            var hoy = DateTime.UtcNow.AddHours(-5).Date;
-            var recientes = await _context.Encomiendas
-                .Include(e => e.ObjetoRuta)
-                .Where(e => (e.FechaLlegadaOficina != null && e.FechaLlegadaOficina >= hoy) ||
-                            (e.FechaEntrega != null && e.FechaEntrega >= hoy))
-                .OrderByDescending(e => e.FechaEntrega ?? e.FechaLlegadaOficina)
-                .Take(20)
-                .ToListAsync();
-
-            return View(recientes);
-        }
-
-        [HttpGet]
-        public async Task<IActionResult> BuscarPorCodigoJson(string? codigo)
-        {
-            if (string.IsNullOrWhiteSpace(codigo))
-                return Json(new { encontrado = false, mensaje = "Debe escanear o ingresar el código de la boleta." });
-
-            var enc = await BuscarEncomiendaPorCodigoAsync(codigo);
-            if (enc == null)
-                return Json(new { encontrado = false, mensaje = $"No se encontró ninguna encomienda para el código '{codigo.Trim()}'." });
-
-            return Json(new { encontrado = true, encomienda = MapearEncomiendaJson(enc) });
-        }
-
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> RegistrarLlegadaOficina(string codigo, string? oficina)
-        {
-            try
-            {
-                if (string.IsNullOrWhiteSpace(codigo))
-                    return Json(new { exito = false, mensaje = "Debe escanear el código de barras de la boleta." });
-
-                var enc = await BuscarEncomiendaPorCodigoAsync(codigo);
-                if (enc == null)
-                    return Json(new { exito = false, mensaje = $"No se encontró ninguna encomienda con el código '{codigo.Trim()}'." });
-
-                if (enc.Estado == "Anulado")
-                    return Json(new { exito = false, mensaje = $"La encomienda {enc.CodigoSeguimiento} está anulada.", encomienda = MapearEncomiendaJson(enc) });
-
-                if (enc.Estado == "Entregado")
-                    return Json(new { exito = false, mensaje = $"La encomienda {enc.CodigoSeguimiento} ya fue entregada al destinatario.", encomienda = MapearEncomiendaJson(enc) });
-
-                var usuarioActual = await ObtenerUsuarioActualAsync();
-                string oficinaFinal = !string.IsNullOrWhiteSpace(oficina)
-                    ? oficina.Trim()
-                    : (!string.IsNullOrWhiteSpace(usuarioActual?.AgenciaAsignada)
-                        ? usuarioActual.AgenciaAsignada.Trim()
-                        : (enc.ObjetoRuta?.Destino ?? ""));
-
-                if (string.IsNullOrWhiteSpace(oficinaFinal))
-                    return Json(new { exito = false, mensaje = "Debe seleccionar la oficina donde se recibe el paquete." });
-
-                enc.OficinaActual = oficinaFinal;
-                enc.FechaLlegadaOficina = DateTime.UtcNow.AddHours(-5);
-                enc.Estado = "En oficina";
-
-                await _context.SaveChangesAsync();
-
-                return Json(new
-                {
-                    exito = true,
-                    mensaje = $"Paquete {enc.CodigoSeguimiento} ({enc.NumeroComprobante}) registrado en oficina {enc.OficinaActual}.",
-                    encomienda = MapearEncomiendaJson(enc)
-                });
-            }
-            catch (Exception ex)
-            {
-                return Json(new { exito = false, mensaje = "Error al registrar llegada a oficina: " + ex.Message });
-            }
-        }
-
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> EntregarConEscaneo(string codigo, string? dniEscaneado)
-        {
-            try
-            {
-                if (string.IsNullOrWhiteSpace(codigo))
-                    return Json(new { exito = false, mensaje = "Primero debe escanear el código de barras de la boleta/encomienda." });
-
-                var enc = await BuscarEncomiendaPorCodigoAsync(codigo);
-                if (enc == null)
-                    return Json(new { exito = false, mensaje = $"No se encontró ninguna encomienda con el código '{codigo.Trim()}'." });
-
-                var validacion = ValidarDniEntrega(enc, dniEscaneado);
-                if (!validacion.Valido)
-                {
-                    return Json(new
-                    {
-                        exito = false,
-                        dniIncorrecto = true,
-                        mensaje = validacion.MensajeError,
-                        encomienda = MapearEncomiendaJson(enc)
-                    });
-                }
-
-                enc.Estado = "Entregado";
-                enc.FechaEntrega = DateTime.UtcNow.AddHours(-5);
-                enc.DniQuienRecibe = validacion.DocumentoVerificado;
-
-                await _context.SaveChangesAsync();
-
-                return Json(new
-                {
-                    exito = true,
-                    mensaje = $"¡Entrega confirmada! Encomienda {enc.CodigoSeguimiento} entregada con DNI verificado {enc.DniQuienRecibe}.",
-                    encomienda = MapearEncomiendaJson(enc)
-                });
-            }
-            catch (Exception ex)
-            {
-                return Json(new { exito = false, mensaje = "Error al confirmar entrega: " + ex.Message });
-            }
-        }
-
-        [HttpGet]
         public async Task<IActionResult> Registrar()
         {
             ViewBag.Lugares = GeneradorViajesService.LugaresOficiales.OrderBy(l => l).ToList();
             var totalCount = await _context.Encomiendas.CountAsync();
             ViewBag.SiguienteNumero = totalCount + 1;
 
-            var usuarioActual = await ObtenerUsuarioActualAsync();
+            var emailActual = User.FindFirstValue(ClaimTypes.Email);
+            var nombreActual = User.Identity?.Name;
+            var usuarioActual = await _context.Usuarios
+                .FirstOrDefaultAsync(u => u.Email == emailActual || u.Name == nombreActual);
             ViewBag.OrigenFijo = usuarioActual?.AgenciaAsignada;
 
             try
@@ -250,7 +129,10 @@ namespace SistemaChotaExpress.Controllers
         {
             try
             {
-                var usuarioPost = await ObtenerUsuarioActualAsync();
+                var emailActual2 = User.FindFirstValue(ClaimTypes.Email);
+                var nombreActual2 = User.Identity?.Name;
+                var usuarioPost = await _context.Usuarios
+                    .FirstOrDefaultAsync(u => u.Email == emailActual2 || u.Name == nombreActual2);
                 if (!string.IsNullOrWhiteSpace(usuarioPost?.AgenciaAsignada))
                 {
                     origenRuta = usuarioPost.AgenciaAsignada;
@@ -297,7 +179,7 @@ namespace SistemaChotaExpress.Controllers
                 var totalEncomiendas = await _context.Encomiendas.CountAsync();
                 int siguienteNumero = totalEncomiendas + 1;
                 modelo.CodigoSeguimiento = $"ENC-{siguienteNumero:D4}";
-
+                
                 if (string.IsNullOrWhiteSpace(modelo.ClaveEnvio))
                 {
                     modelo.ClaveEnvio = new Random().Next(1000, 9999).ToString();
@@ -308,23 +190,22 @@ namespace SistemaChotaExpress.Controllers
                     modelo.MetodoPago = "Efectivo";
                 }
 
-                if (modelo.CantidadPaquetes < 1)
-                {
-                    modelo.CantidadPaquetes = 1;
-                }
-
                 string compTag = !string.IsNullOrWhiteSpace(tipoComprobante) ? tipoComprobante : (!string.IsNullOrWhiteSpace(modelo.RucRemitente) ? "Factura" : "Boleta");
                 string obsOriginal = modelo.Observaciones ?? "";
                 modelo.Observaciones = $"[COMPROBANTE:{compTag}] {obsOriginal}".Trim();
 
                 modelo.FechaRegistro = DateTime.UtcNow.AddHours(-5);
-                if (!string.IsNullOrWhiteSpace(origenRuta))
-                {
-                    modelo.OficinaActual = origenRuta.Trim();
-                }
+                if (modelo.CantidadPaquetes < 1) modelo.CantidadPaquetes = 1;
+                modelo.OficinaActual = !string.IsNullOrWhiteSpace(origenRuta)
+                    ? origenRuta.Trim()
+                    : usuarioPost?.AgenciaAsignada;
 
-                if (usuarioPost != null)
-                    modelo.Id_Usuario = usuarioPost.Id_Usuario;
+                var emailActual = User.FindFirstValue(ClaimTypes.Email);
+                var nombreActual = User.Identity?.Name;
+                var usuario = await _context.Usuarios
+                    .FirstOrDefaultAsync(u => u.Email == emailActual || u.Name == nombreActual);
+                if (usuario != null)
+                    modelo.Id_Usuario = usuario.Id_Usuario;
 
                 _context.Encomiendas.Add(modelo);
                 await _context.SaveChangesAsync();
@@ -365,8 +246,15 @@ namespace SistemaChotaExpress.Controllers
 
                 if (enc == null) return NotFound();
 
-                if (!await UsuarioPuedeOperarEncomiendaAsync(enc))
-                    return Forbid();
+                if (!User.IsInRole("Gerente"))
+                {
+                    var emailActual = User.FindFirstValue(ClaimTypes.Email);
+                    var nombreActual = User.Identity?.Name;
+                    var usuarioActual = await _context.Usuarios
+                        .FirstOrDefaultAsync(u => u.Email == emailActual || u.Name == nombreActual);
+                    if (!TieneAccesoAEncomienda(usuarioActual, enc))
+                        return Forbid();
+                }
 
                 return View(enc);
             }
@@ -416,8 +304,15 @@ namespace SistemaChotaExpress.Controllers
                     return RedirectToAction("Detalle", new { id });
                 }
 
-                if (!await UsuarioPuedeOperarEncomiendaAsync(enc))
-                    return Forbid();
+                if (!User.IsInRole("Gerente"))
+                {
+                    var emailActual = User.FindFirstValue(ClaimTypes.Email);
+                    var nombreActual = User.Identity?.Name;
+                    var usuarioActual = await _context.Usuarios
+                        .FirstOrDefaultAsync(u => u.Email == emailActual || u.Name == nombreActual);
+                    if (!TieneAccesoAEncomienda(usuarioActual, enc))
+                        return Forbid();
+                }
 
                 ViewBag.Lugares = GeneradorViajesService.LugaresOficiales.OrderBy(l => l).ToList();
                 try
@@ -454,7 +349,9 @@ namespace SistemaChotaExpress.Controllers
 
             try
             {
-                var enc = await _context.Encomiendas.FindAsync(id);
+                var enc = await _context.Encomiendas
+                    .Include(e => e.ObjetoRuta)
+                    .FirstOrDefaultAsync(e => e.Id_Encomienda == id);
                 if (enc == null) return NotFound();
 
                 if (enc.Estado != "Registrado")
@@ -509,8 +406,8 @@ namespace SistemaChotaExpress.Controllers
                 enc.DniDestinatario      = modelo.DniDestinatario;
                 enc.TelefonoDestinatario = modelo.TelefonoDestinatario;
                 enc.Descripcion          = modelo.Descripcion;
-                enc.CantidadPaquetes     = modelo.CantidadPaquetes < 1 ? 1 : modelo.CantidadPaquetes;
                 enc.PesoKg               = modelo.PesoKg;
+                enc.CantidadPaquetes     = modelo.CantidadPaquetes < 1 ? 1 : modelo.CantidadPaquetes;
                 enc.PrecioEnvio          = modelo.PrecioEnvio;
                 enc.Id_Ruta              = modelo.Id_Ruta;
                 enc.TurnoSalida          = modelo.TurnoSalida;
@@ -535,7 +432,7 @@ namespace SistemaChotaExpress.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> CambiarEstado(int id, string nuevoEstado, string? dniEscaneado = null)
+        public async Task<IActionResult> CambiarEstado(int id, string nuevoEstado)
         {
             try
             {
@@ -543,37 +440,26 @@ namespace SistemaChotaExpress.Controllers
                     .Include(e => e.ObjetoRuta)
                     .FirstOrDefaultAsync(e => e.Id_Encomienda == id);
                 if (enc == null) return NotFound();
-
-                var estadosPermitidos = new[] { "Registrado", "En transito", "En oficina", "Entregado", "No reclamado", "Anulado" };
+                var estadosPermitidos = new[] { "Registrado", "En transito", "En oficina", "No reclamado", "Anulado" };
+                if (nuevoEstado == "Entregado")
+                {
+                    TempData["Error"] = "Para entregar una encomienda debe escanear y validar el DNI del destinatario.";
+                    return RedirectToAction("Entregar", new { codigo = enc.CodigoSeguimiento });
+                }
                 if (!estadosPermitidos.Contains(nuevoEstado))
                 {
                     TempData["Error"] = "Estado no válido.";
                     return RedirectToAction("Detalle", new { id });
                 }
 
-                if (!await UsuarioPuedeOperarEncomiendaAsync(enc))
-                    return Forbid();
-
-                if (nuevoEstado == "Entregado")
+                if (!User.IsInRole("Gerente"))
                 {
-                    var validacion = ValidarDniEntrega(enc, dniEscaneado);
-                    if (!validacion.Valido)
-                    {
-                        TempData["Error"] = validacion.MensajeError;
-                        return RedirectToAction("Escaneo", new { codigo = enc.CodigoSeguimiento, modo = "entregar" });
-                    }
-                    enc.DniQuienRecibe = validacion.DocumentoVerificado;
-                    if (enc.FechaEntrega == null)
-                        enc.FechaEntrega = DateTime.UtcNow.AddHours(-5);
-                }
-                else if (nuevoEstado == "En oficina")
-                {
-                    var usuarioActual = await ObtenerUsuarioActualAsync();
-                    if (!string.IsNullOrWhiteSpace(usuarioActual?.AgenciaAsignada))
-                        enc.OficinaActual = usuarioActual.AgenciaAsignada.Trim();
-                    else if (!string.IsNullOrWhiteSpace(enc.ObjetoRuta?.Destino))
-                        enc.OficinaActual = enc.ObjetoRuta.Destino;
-                    enc.FechaLlegadaOficina = DateTime.UtcNow.AddHours(-5);
+                    var emailActual = User.FindFirstValue(ClaimTypes.Email);
+                    var nombreActual = User.Identity?.Name;
+                    var usuarioActual = await _context.Usuarios
+                        .FirstOrDefaultAsync(u => u.Email == emailActual || u.Name == nombreActual);
+                    if (!TieneAccesoAEncomienda(usuarioActual, enc))
+                        return Forbid();
                 }
 
                 enc.Estado = nuevoEstado;
@@ -591,9 +477,297 @@ namespace SistemaChotaExpress.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> MarcarEntregada(int id, string? dniEscaneado = null)
+        public async Task<IActionResult> MarcarEntregada(int id, string? dniEscaneado)
         {
-            return await CambiarEstado(id, "Entregado", dniEscaneado);
+            var enc = await _context.Encomiendas.FindAsync(id);
+            if (enc == null) return NotFound();
+
+            if (enc.Estado == "Anulado")
+            {
+                TempData["Error"] = "No se puede entregar una encomienda anulada.";
+                return RedirectToAction("Detalle", new { id });
+            }
+
+            if (enc.Estado == "Entregado")
+            {
+                TempData["Error"] = "Esta encomienda ya fue entregada.";
+                return RedirectToAction("Detalle", new { id });
+            }
+
+            if (string.IsNullOrWhiteSpace(enc.DniDestinatario) && string.IsNullOrWhiteSpace(enc.RucDestinatario))
+            {
+                TempData["Error"] = "La encomienda no tiene un DNI/RUC de destinatario registrado. No se puede autorizar la entrega.";
+                return RedirectToAction("Detalle", new { id });
+            }
+
+            if (!VerificarDocumentoEntrega(enc, dniEscaneado, out string docValidado))
+            {
+                TempData["Error"] = "DNI incorrecto: el documento escaneado o ingresado no coincide con el destinatario. Entrega denegada.";
+                return RedirectToAction("Detalle", new { id });
+            }
+
+            enc.Estado = "Entregado";
+            enc.FechaEntrega = DateTime.UtcNow.AddHours(-5);
+            enc.DniEntregaValidado = docValidado;
+            await _context.SaveChangesAsync();
+
+            TempData["Exito"] = $"¡Entrega validada con DNI {docValidado}! Encomienda {enc.CodigoSeguimiento} entregada correctamente.";
+            return RedirectToAction("Detalle", new { id });
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> Entregar(string? codigo = null, string? modo = "entrega")
+        {
+            ViewBag.Lugares = GeneradorViajesService.LugaresOficiales.OrderBy(l => l).ToList();
+
+            var emailActual = User.FindFirstValue(ClaimTypes.Email);
+            var nombreActual = User.Identity?.Name;
+            var usuarioActual = await _context.Usuarios
+                .FirstOrDefaultAsync(u => u.Email == emailActual || u.Name == nombreActual);
+
+            ViewBag.AgenciaUsuario = usuarioActual?.AgenciaAsignada ?? "";
+            ViewBag.ModoInicial = string.Equals(modo, "oficina", StringComparison.OrdinalIgnoreCase) ? "oficina" : "entrega";
+            ViewBag.CodigoInicial = codigo?.Trim() ?? "";
+
+            ViewBag.EntregasRecientes = await _context.Encomiendas
+                .Include(e => e.ObjetoRuta)
+                .Where(e => e.Estado == "Entregado" && e.FechaEntrega != null)
+                .OrderByDescending(e => e.FechaEntrega)
+                .Take(10)
+                .ToListAsync();
+
+            ViewBag.RecepcionesRecientes = await _context.Encomiendas
+                .Include(e => e.ObjetoRuta)
+                .Where(e => e.Estado == "En oficina" && e.FechaLlegadaOficina != null)
+                .OrderByDescending(e => e.FechaLlegadaOficina)
+                .Take(10)
+                .ToListAsync();
+
+            return View("Entregar");
+        }
+
+        [HttpGet]
+        public Task<IActionResult> RecepcionOficina(string? codigo = null)
+            => Entregar(codigo, "oficina");
+
+        [HttpGet]
+        public async Task<IActionResult> BuscarPorCodigoBarras(string codigo)
+        {
+            if (string.IsNullOrWhiteSpace(codigo))
+                return Json(new { ok = false, mensaje = "Escanee o ingrese el código de barras de la boleta." });
+
+            var enc = await BuscarEncomiendaPorCodigoAsync(codigo);
+            if (enc == null)
+                return Json(new { ok = false, mensaje = $"No se encontró ninguna encomienda con el código '{codigo.Trim()}'." });
+
+            return Json(new { ok = true, encomienda = MapearEncomiendaJson(enc) });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> EntregarConDni(string codigo, string dniEscaneado, string? oficinaEntrega = null)
+        {
+            if (string.IsNullOrWhiteSpace(codigo))
+                return Json(new { ok = false, motivo = "CODIGO_VACIO", mensaje = "Debe escanear primero el código de barras de la encomienda." });
+
+            if (string.IsNullOrWhiteSpace(dniEscaneado))
+                return Json(new { ok = false, motivo = "DNI_VACIO", mensaje = "Debe escanear el DNI del destinatario para realizar la entrega." });
+
+            var enc = await BuscarEncomiendaPorCodigoAsync(codigo);
+            if (enc == null)
+                return Json(new { ok = false, motivo = "NO_ENCONTRADO", mensaje = $"No se encontró la encomienda '{codigo.Trim()}'." });
+
+            if (enc.Estado == "Anulado")
+                return Json(new { ok = false, motivo = "ANULADO", mensaje = $"La encomienda {enc.CodigoSeguimiento} está ANULADA. No se puede entregar.", encomienda = MapearEncomiendaJson(enc) });
+
+            if (enc.Estado == "Entregado")
+                return Json(new { ok = false, motivo = "YA_ENTREGADO", mensaje = $"La encomienda {enc.CodigoSeguimiento} ya fue entregada el {enc.FechaEntrega:dd/MM/yyyy HH:mm}.", encomienda = MapearEncomiendaJson(enc) });
+
+            if (string.IsNullOrWhiteSpace(enc.DniDestinatario) && string.IsNullOrWhiteSpace(enc.RucDestinatario))
+                return Json(new { ok = false, motivo = "SIN_DNI_REGISTRADO", mensaje = $"La encomienda {enc.CodigoSeguimiento} no tiene un DNI/RUC de destinatario registrado. Entrega bloqueada.", encomienda = MapearEncomiendaJson(enc) });
+
+            if (!VerificarDocumentoEntrega(enc, dniEscaneado, out string docValidado))
+            {
+                return Json(new
+                {
+                    ok = false,
+                    motivo = "DNI_INCORRECTO",
+                    mensaje = "DNI INCORRECTO: El documento escaneado no coincide con el destinatario. La entrega NO fue realizada.",
+                    encomienda = MapearEncomiendaJson(enc)
+                });
+            }
+
+            enc.Estado = "Entregado";
+            enc.FechaEntrega = DateTime.UtcNow.AddHours(-5);
+            enc.DniEntregaValidado = docValidado;
+            if (!string.IsNullOrWhiteSpace(oficinaEntrega))
+                enc.OficinaActual = oficinaEntrega.Trim();
+
+            await _context.SaveChangesAsync();
+
+            return Json(new
+            {
+                ok = true,
+                mensaje = $"¡Entrega confirmada! {enc.CodigoSeguimiento} ({(enc.CantidadPaquetes < 1 ? 1 : enc.CantidadPaquetes)} paq.) entregado a {enc.NombreDestinatario} (DNI {docValidado}).",
+                encomienda = MapearEncomiendaJson(enc)
+            });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RegistrarLlegadaOficina(string codigo, string oficina)
+        {
+            if (string.IsNullOrWhiteSpace(codigo))
+                return Json(new { ok = false, mensaje = "Escanee o ingrese el código de barras de la boleta." });
+
+            if (string.IsNullOrWhiteSpace(oficina))
+                return Json(new { ok = false, mensaje = "Seleccione la oficina donde se está escaneando el paquete." });
+
+            var enc = await BuscarEncomiendaPorCodigoAsync(codigo);
+            if (enc == null)
+                return Json(new { ok = false, mensaje = $"No se encontró ninguna boleta o encomienda con el código '{codigo.Trim()}'." });
+
+            if (enc.Estado == "Anulado")
+                return Json(new { ok = false, mensaje = $"La encomienda {enc.CodigoSeguimiento} está ANULADA.", encomienda = MapearEncomiendaJson(enc) });
+
+            if (enc.Estado == "Entregado")
+                return Json(new { ok = false, mensaje = $"La encomienda {enc.CodigoSeguimiento} ya fue ENTREGADA anteriormente.", encomienda = MapearEncomiendaJson(enc) });
+
+            string oficinaLimpia = oficina.Trim();
+            enc.OficinaActual = oficinaLimpia;
+            enc.FechaLlegadaOficina = DateTime.UtcNow.AddHours(-5);
+            enc.Estado = "En oficina";
+
+            await _context.SaveChangesAsync();
+
+            string? destinoRuta = enc.ObjetoRuta?.Destino;
+            bool esDestinoFinal = !string.IsNullOrWhiteSpace(destinoRuta) &&
+                                  string.Equals(destinoRuta.Trim(), oficinaLimpia, StringComparison.OrdinalIgnoreCase);
+
+            string avisoDestino = esDestinoFinal
+                ? $"Llegó a su agencia destino ({oficinaLimpia}). Listo para entrega."
+                : $"Registrado en oficina {oficinaLimpia}" + (!string.IsNullOrWhiteSpace(destinoRuta) ? $" (Destino final: {destinoRuta})." : ".");
+
+            return Json(new
+            {
+                ok = true,
+                esDestinoFinal,
+                mensaje = $"{enc.CodigoSeguimiento} ({(enc.CantidadPaquetes < 1 ? 1 : enc.CantidadPaquetes)} paq.): {avisoDestino}",
+                encomienda = MapearEncomiendaJson(enc)
+            });
+        }
+
+        public static bool VerificarDocumentoEntrega(Encomienda enc, string? codigoEscaneado, out string documentoNormalizado)
+        {
+            documentoNormalizado = string.Empty;
+            if (enc == null || string.IsNullOrWhiteSpace(codigoEscaneado))
+                return false;
+
+            string esperado = !string.IsNullOrWhiteSpace(enc.DniDestinatario)
+                ? enc.DniDestinatario.Trim()
+                : (enc.RucDestinatario?.Trim() ?? string.Empty);
+
+            if (string.IsNullOrWhiteSpace(esperado))
+                return false;
+
+            string limpio = codigoEscaneado.Trim().Trim('*');
+            if (string.Equals(limpio, esperado, StringComparison.OrdinalIgnoreCase))
+            {
+                documentoNormalizado = esperado;
+                return true;
+            }
+
+            var tokens = limpio.Split(new[] { '|', ';', ',', '\t', '\r', '\n', ' ', ':', '/' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var token in tokens)
+            {
+                if (string.Equals(token.Trim().Trim('*'), esperado, StringComparison.OrdinalIgnoreCase))
+                {
+                    documentoNormalizado = esperado;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool TieneAccesoAEncomienda(Usuario? usuarioActual, Encomienda enc)
+        {
+            if (usuarioActual == null || !enc.Id_Usuario.HasValue)
+                return true;
+
+            if (enc.Id_Usuario == usuarioActual.Id_Usuario)
+                return true;
+
+            if (string.IsNullOrWhiteSpace(usuarioActual.AgenciaAsignada))
+                return false;
+
+            return string.Equals(enc.OficinaActual, usuarioActual.AgenciaAsignada, StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(enc.ObjetoRuta?.Destino, usuarioActual.AgenciaAsignada, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private async Task<Encomienda?> BuscarEncomiendaPorCodigoAsync(string codigo)
+        {
+            string c = codigo.Trim().Trim('*').ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(c))
+                return null;
+
+            var enc = await _context.Encomiendas
+                .Include(e => e.ObjetoRuta)
+                .Include(e => e.UsuarioRegistro)
+                .FirstOrDefaultAsync(e => e.CodigoSeguimiento.ToUpper() == c);
+
+            if (enc != null)
+                return enc;
+
+            var matchComprobante = Regex.Match(c, @"^(B001|F001|TCK1)-(\d+)$");
+            if (matchComprobante.Success && int.TryParse(matchComprobante.Groups[2].Value, out int idComprobante))
+            {
+                var candidato = await _context.Encomiendas
+                    .Include(e => e.ObjetoRuta)
+                    .Include(e => e.UsuarioRegistro)
+                    .FirstOrDefaultAsync(e => e.Id_Encomienda == idComprobante);
+
+                if (candidato != null && candidato.NumeroComprobante.Equals(c, StringComparison.OrdinalIgnoreCase))
+                    return candidato;
+            }
+
+            return null;
+        }
+
+        private static object MapearEncomiendaJson(Encomienda enc)
+        {
+            string docRaw = !string.IsNullOrWhiteSpace(enc.DniDestinatario)
+                ? enc.DniDestinatario.Trim()
+                : (enc.RucDestinatario?.Trim() ?? "");
+
+            string dniEnmascarado = docRaw.Length > 4
+                ? new string('*', docRaw.Length - 4) + docRaw.Substring(docRaw.Length - 4)
+                : (string.IsNullOrEmpty(docRaw) ? "No registrado" : docRaw);
+
+            return new
+            {
+                id = enc.Id_Encomienda,
+                codigoSeguimiento = enc.CodigoSeguimiento,
+                numeroComprobante = enc.NumeroComprobante,
+                tipoComprobante = enc.TipoComprobante,
+                estado = enc.Estado,
+                oficinaActual = enc.OficinaActual ?? "-",
+                fechaLlegadaOficina = enc.FechaLlegadaOficina?.ToString("dd/MM/yyyy HH:mm"),
+                nombreRemitente = enc.NombreRemitente,
+                nombreDestinatario = enc.NombreDestinatario,
+                tieneDniRegistrado = !string.IsNullOrEmpty(docRaw),
+                dniEnmascarado,
+                dniEntregaValidado = enc.DniEntregaValidado,
+                descripcion = enc.Descripcion,
+                cantidadPaquetes = enc.CantidadPaquetes < 1 ? 1 : enc.CantidadPaquetes,
+                pesoKg = enc.PesoKg,
+                precioEnvio = enc.PrecioEnvio,
+                ruta = enc.ObjetoRuta != null ? $"{enc.ObjetoRuta.Origen} → {enc.ObjetoRuta.Destino}" : "-",
+                destino = enc.ObjetoRuta?.Destino ?? "",
+                claveEnvio = enc.ClaveEnvio ?? "",
+                fechaRegistro = enc.FechaRegistro.ToString("dd/MM/yyyy HH:mm"),
+                fechaEntrega = enc.FechaEntrega?.ToString("dd/MM/yyyy HH:mm")
+            };
         }
 
         [AllowAnonymous]
@@ -605,7 +779,9 @@ namespace SistemaChotaExpress.Controllers
             {
                 if (!string.IsNullOrWhiteSpace(codigo))
                 {
-                    enc = await BuscarEncomiendaPorCodigoAsync(codigo);
+                    enc = await _context.Encomiendas
+                        .Include(e => e.ObjetoRuta)
+                        .FirstOrDefaultAsync(e => e.CodigoSeguimiento.ToUpper() == codigo.Trim().ToUpper());
 
                     if (enc == null)
                         TempData["ErrorRastreo"] = $"No se encontró ninguna encomienda con el código '{codigo}'.";
@@ -701,7 +877,7 @@ namespace SistemaChotaExpress.Controllers
                 return RedirectToAction("Index");
             }
         }
-
+    
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ActualizarConductorManifiesto(int? viajeId, string origen, string destino, string fecha, string hora, string nombreConductor)
@@ -823,163 +999,5 @@ namespace SistemaChotaExpress.Controllers
             return RedirectToAction("ManifiestoTurno", new { viajeId, origen, destino, fecha, hora });
         }
 
-        private async Task<Usuario?> ObtenerUsuarioActualAsync()
-        {
-            var emailActual = User.FindFirstValue(ClaimTypes.Email);
-            var nombreActual = User.Identity?.Name;
-            return await _context.Usuarios
-                .FirstOrDefaultAsync(u => u.Email == emailActual || u.Name == nombreActual);
-        }
-
-        private async Task<bool> UsuarioPuedeOperarEncomiendaAsync(Encomienda enc)
-        {
-            if (User.IsInRole("Gerente")) return true;
-
-            var usuarioActual = await ObtenerUsuarioActualAsync();
-            if (usuarioActual == null || !enc.Id_Usuario.HasValue) return true;
-            if (enc.Id_Usuario == usuarioActual.Id_Usuario) return true;
-
-            var agencia = (usuarioActual.AgenciaAsignada ?? "").Trim();
-            if (string.IsNullOrEmpty(agencia)) return false;
-
-            return string.Equals(enc.OficinaActual, agencia, StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(enc.ObjetoRuta?.Destino, agencia, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private async Task<Encomienda?> BuscarEncomiendaPorCodigoAsync(string? codigo)
-        {
-            string limpio = NormalizarCodigoEscaneado(codigo);
-            if (string.IsNullOrWhiteSpace(limpio)) return null;
-
-            var enc = await _context.Encomiendas
-                .Include(e => e.ObjetoRuta)
-                .Include(e => e.UsuarioRegistro)
-                .FirstOrDefaultAsync(e => e.CodigoSeguimiento.ToUpper() == limpio);
-
-            if (enc != null) return enc;
-
-            var matchComprobante = Regex.Match(limpio, @"^(B001|F001|TCK1)-0*(\d+)$");
-            if (matchComprobante.Success && int.TryParse(matchComprobante.Groups[2].Value, out int idComp))
-            {
-                enc = await _context.Encomiendas
-                    .Include(e => e.ObjetoRuta)
-                    .Include(e => e.UsuarioRegistro)
-                    .FirstOrDefaultAsync(e => e.Id_Encomienda == idComp);
-                if (enc != null && enc.NumeroComprobante.Equals(limpio, StringComparison.OrdinalIgnoreCase))
-                    return enc;
-            }
-
-            return null;
-        }
-
-        public static string NormalizarCodigoEscaneado(string? lectura)
-        {
-            if (string.IsNullOrWhiteSpace(lectura)) return string.Empty;
-
-            string valor = lectura.Trim();
-            var matchQuery = Regex.Match(valor, @"[?&]codigo=([^&\s]+)", RegexOptions.IgnoreCase);
-            if (matchQuery.Success)
-                valor = Uri.UnescapeDataString(matchQuery.Groups[1].Value);
-
-            return valor.Trim().ToUpperInvariant();
-        }
-
-        public static string ExtraerDocumentoDesdeEscaneo(string? lectura)
-        {
-            if (string.IsNullOrWhiteSpace(lectura)) return string.Empty;
-
-            string limpio = lectura.Trim();
-
-            if (Regex.IsMatch(limpio, @"^\d{8}$") || Regex.IsMatch(limpio, @"^\d{11}$"))
-                return limpio;
-
-            if (limpio.Contains('<') || limpio.Contains('|') || limpio.Contains('\n') || limpio.Contains(' '))
-            {
-                var matchDni = Regex.Match(limpio, @"(?<!\d)(\d{8})(?!\d)");
-                if (matchDni.Success)
-                    return matchDni.Groups[1].Value;
-
-                var matchRuc = Regex.Match(limpio, @"(?<!\d)(\d{11})(?!\d)");
-                if (matchRuc.Success)
-                    return matchRuc.Groups[1].Value;
-            }
-
-            return limpio.ToUpperInvariant();
-        }
-
-        public static (bool Valido, string DocumentoVerificado, string MensajeError) ValidarDniEntrega(Encomienda enc, string? lecturaDni)
-        {
-            if (enc.Estado == "Entregado")
-                return (false, string.Empty, $"La encomienda {enc.CodigoSeguimiento} ya fue entregada anteriormente.");
-
-            if (enc.Estado == "Anulado")
-                return (false, string.Empty, $"La encomienda {enc.CodigoSeguimiento} está anulada y no se puede entregar.");
-
-            string dniEsperado = (enc.DniDestinatario ?? "").Trim();
-            string rucEsperado = (enc.RucDestinatario ?? "").Trim();
-
-            if (string.IsNullOrEmpty(dniEsperado) && string.IsNullOrEmpty(rucEsperado))
-                return (false, string.Empty, $"La encomienda {enc.CodigoSeguimiento} no tiene DNI o RUC de destinatario registrado para validar la entrega.");
-
-            if (string.IsNullOrWhiteSpace(lecturaDni))
-                return (false, string.Empty, "Debe escanear el DNI del destinatario para confirmar la entrega.");
-
-            string docEscaneado = ExtraerDocumentoDesdeEscaneo(lecturaDni);
-            string rawTrim = lecturaDni.Trim();
-
-            if (!string.IsNullOrEmpty(dniEsperado) &&
-                (string.Equals(docEscaneado, dniEsperado, StringComparison.OrdinalIgnoreCase) ||
-                 string.Equals(rawTrim, dniEsperado, StringComparison.OrdinalIgnoreCase)))
-            {
-                return (true, dniEsperado, string.Empty);
-            }
-
-            if (!string.IsNullOrEmpty(rucEsperado) &&
-                (string.Equals(docEscaneado, rucEsperado, StringComparison.OrdinalIgnoreCase) ||
-                 string.Equals(rawTrim, rucEsperado, StringComparison.OrdinalIgnoreCase)))
-            {
-                return (true, rucEsperado, string.Empty);
-            }
-
-            return (false, string.Empty, $"DNI incorrecto: el documento escaneado ({docEscaneado}) no coincide con el destinatario registrado de {enc.CodigoSeguimiento}. Entrega rechazada.");
-        }
-
-        private static object MapearEncomiendaJson(Encomienda enc)
-        {
-            string docRegistrado = !string.IsNullOrWhiteSpace(enc.DniDestinatario)
-                ? enc.DniDestinatario.Trim()
-                : (enc.RucDestinatario?.Trim() ?? "");
-
-            string dniEnmascarado = docRegistrado.Length >= 4
-                ? new string('*', docRegistrado.Length - 3) + docRegistrado[^3..]
-                : (string.IsNullOrEmpty(docRegistrado) ? "Sin DNI registrado" : "***");
-
-            return new
-            {
-                id = enc.Id_Encomienda,
-                codigoSeguimiento = enc.CodigoSeguimiento,
-                numeroComprobante = enc.NumeroComprobante,
-                tipoComprobante = enc.TipoComprobante,
-                estado = enc.Estado,
-                oficinaActual = enc.OficinaActual ?? "",
-                fechaLlegadaOficina = enc.FechaLlegadaOficina?.ToString("dd/MM/yyyy HH:mm") ?? "",
-                nombreRemitente = enc.NombreRemitente,
-                nombreDestinatario = enc.NombreDestinatario,
-                tieneDni = !string.IsNullOrEmpty(docRegistrado),
-                dniEnmascarado,
-                ruta = enc.ObjetoRuta != null ? $"{enc.ObjetoRuta.Origen} → {enc.ObjetoRuta.Destino}" : "-",
-                origen = enc.ObjetoRuta?.Origen ?? "",
-                destino = enc.ObjetoRuta?.Destino ?? "",
-                descripcion = enc.Descripcion,
-                cantidadPaquetes = enc.CantidadPaquetes,
-                pesoKg = enc.PesoKg?.ToString("N1") ?? "-",
-                precioEnvio = enc.PrecioEnvio.ToString("N2"),
-                metodoPago = enc.MetodoPago ?? "Efectivo",
-                claveEnvio = enc.ClaveEnvio ?? "-",
-                fechaRegistro = enc.FechaRegistro.ToString("dd/MM/yyyy HH:mm"),
-                fechaEntrega = enc.FechaEntrega?.ToString("dd/MM/yyyy HH:mm") ?? "",
-                dniQuienRecibe = enc.DniQuienRecibe ?? ""
-            };
-        }
     }
 }

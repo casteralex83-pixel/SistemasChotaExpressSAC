@@ -10,8 +10,11 @@
             <p class="text-muted mb-0">Historial y control de paquetes registrados</p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
-            <a asp-action="Escaneo" class="btn btn-success btn-sm fw-bold px-3">
-                <i class="fa-solid fa-barcode me-1"></i> Escáner Oficina / Entrega DNI
+            <a asp-action="Entregar" class="btn btn-success btn-sm fw-bold px-3">
+                <i class="fa-solid fa-barcode me-1"></i> Entregar Paquetes (DNI)
+            </a>
+            <a asp-action="RecepcionOficina" class="btn btn-outline-primary btn-sm fw-bold px-3">
+                <i class="fa-solid fa-warehouse me-1"></i> Escanear en Oficina
             </a>
             <a asp-action="ManifiestoTurno" class="btn btn-outline-warning btn-sm fw-bold px-3">
                 <i class="fa-solid fa-clipboard-list me-1"></i> Manifiesto de Encomiendas por Turno
@@ -20,7 +23,7 @@
                 <i class="fa-solid fa-magnifying-glass me-1"></i> Rastrear por código
             </a>
             <a asp-action="Registrar" class="btn btn-warning fw-bold px-4">
-                <i class="fa-solid fa-box me-1"></i> Registrar Encomienda
+                <i class="fa-solid fa-box me-1"></i> Enviar Encomienda
             </a>
         </div>
     </div>
@@ -81,8 +84,8 @@
         </div>
         <div class="col-6 col-md-3">
             <div class="card bg-dark border-glass p-2 text-center">
-                <small class="text-muted">En tránsito / Oficina</small>
-                <div class="fw-bold text-info">@Model.Count(e => e.Estado == "En transito" || e.Estado == "En oficina")</div>
+                <small class="text-muted">En tránsito</small>
+                <div class="fw-bold text-info">@Model.Count(e => e.Estado == "En transito")</div>
             </div>
         </div>
         <div class="col-6 col-md-3">
@@ -120,7 +123,8 @@
                             <th>Código</th>
                             <th>Remitente</th>
                             <th>Destinatario</th>
-                            <th>Ruta</th>
+                            <th>Ruta / Oficina</th>
+                            <th>Paq.</th>
                             <th>Turno</th>
                             <th>Precio</th>
                             <th>Estado</th>
@@ -146,7 +150,6 @@
                                 <td>
                                     <span class="badge bg-warning text-dark fw-bold">@enc.CodigoSeguimiento</span>
                                     <span class="badge bg-dark border border-secondary font-monospace d-block mt-1" style="font-size: 0.65rem;">@enc.TipoComprobante: @enc.NumeroComprobante</span>
-                                    <small class="text-info d-block mt-1"><i class="fa-solid fa-box me-1"></i>@enc.CantidadPaquetes @(enc.CantidadPaquetes == 1 ? "paquete" : "paquetes")</small>
                                 </td>
                                 <td>
                                     <div class="fw-semibold">@enc.NombreRemitente</div>
@@ -168,6 +171,13 @@
                                         <small><i class="fa-solid fa-route me-1 text-info"></i>@enc.ObjetoRuta.Origen → @enc.ObjetoRuta.Destino</small>
                                     }
                                     else { <span class="text-muted">-</span> }
+                                    @if (!string.IsNullOrWhiteSpace(enc.OficinaActual))
+                                    {
+                                        <div><small class="text-primary fw-semibold"><i class="fa-solid fa-warehouse me-1"></i>Oficina: @enc.OficinaActual</small></div>
+                                    }
+                                </td>
+                                <td class="text-center">
+                                    <span class="badge bg-dark border border-secondary">@(enc.CantidadPaquetes < 1 ? 1 : enc.CantidadPaquetes) paq.</span>
                                 </td>
                                 <td>
                                     @if (!string.IsNullOrEmpty(enc.TurnoSalida))
@@ -186,13 +196,7 @@
                                     }
                                 </td>
                                 <td class="fw-bold text-success">S/ @enc.PrecioEnvio.ToString("N2")</td>
-                                <td>
-                                    <span class="badge @badgeColor">@enc.Estado</span>
-                                    @if (!string.IsNullOrWhiteSpace(enc.OficinaActual))
-                                    {
-                                        <small class="d-block text-info mt-1"><i class="fa-solid fa-building me-1"></i>@enc.OficinaActual</small>
-                                    }
-                                </td>
+                                <td><span class="badge @badgeColor">@enc.Estado</span></td>
                                 <td><small class="text-muted">@enc.FechaRegistro.ToString("dd/MM/yy HH:mm")</small></td>
                                 <td class="text-end">
                                     <div class="d-flex gap-1 justify-content-end">
@@ -220,10 +224,10 @@
                                                 </button>
                                             </form>
                                         }
-                                        @if (enc.Estado == "Registrado" || enc.Estado == "En transito" || enc.Estado == "En oficina")
+                                        @if (enc.Estado == "En transito" || enc.Estado == "En oficina" || enc.Estado == "Registrado")
                                         {
-                                            <a asp-action="Escaneo" asp-route-codigo="@enc.CodigoSeguimiento" asp-route-modo="entregar"
-                                               class="btn btn-outline-success btn-sm px-2" title="Entregar validando DNI con escáner">
+                                            <a asp-action="Entregar" asp-route-codigo="@enc.CodigoSeguimiento"
+                                               class="btn btn-outline-success btn-sm px-2" title="Entregar escaneando DNI">
                                                 <i class="fa-solid fa-id-card"></i>
                                             </a>
                                         }

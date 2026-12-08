@@ -224,10 +224,10 @@ using (var scope = app.Services.CreateScope())
                     ALTER TABLE ""Encomiendas"" ADD COLUMN IF NOT EXISTS ""RucDestinatario"" character varying(15);
                     ALTER TABLE ""Encomiendas"" ADD COLUMN IF NOT EXISTS ""ClaveEnvio"" character varying(20);
                     ALTER TABLE ""Encomiendas"" ADD COLUMN IF NOT EXISTS ""MetodoPago"" character varying(30) DEFAULT 'Efectivo';
+                    ALTER TABLE ""Encomiendas"" ADD COLUMN IF NOT EXISTS ""CantidadPaquetes"" integer NOT NULL DEFAULT 1;
                     ALTER TABLE ""Encomiendas"" ADD COLUMN IF NOT EXISTS ""OficinaActual"" character varying(80);
                     ALTER TABLE ""Encomiendas"" ADD COLUMN IF NOT EXISTS ""FechaLlegadaOficina"" timestamp without time zone;
-                    ALTER TABLE ""Encomiendas"" ADD COLUMN IF NOT EXISTS ""DniQuienRecibe"" character varying(20);
-                    ALTER TABLE ""Encomiendas"" ADD COLUMN IF NOT EXISTS ""CantidadPaquetes"" integer NOT NULL DEFAULT 1;
+                    ALTER TABLE ""Encomiendas"" ADD COLUMN IF NOT EXISTS ""DniEntregaValidado"" character varying(20);
                     ALTER TABLE ""Buses"" ADD COLUMN IF NOT EXISTS ""NumeroLicencia"" character varying(20);
                     ALTER TABLE ""Buses"" ADD COLUMN IF NOT EXISTS ""Marca"" character varying(50) DEFAULT 'Toyota';
                     ALTER TABLE ""Usuarios"" ADD COLUMN IF NOT EXISTS ""AgenciaAsignada"" character varying(50);
@@ -265,10 +265,10 @@ using (var scope = app.Services.CreateScope())
                     IF COL_LENGTH('Encomiendas', 'RucDestinatario') IS NULL ALTER TABLE Encomiendas ADD RucDestinatario nvarchar(15) NULL;
                     IF COL_LENGTH('Encomiendas', 'ClaveEnvio') IS NULL ALTER TABLE Encomiendas ADD ClaveEnvio nvarchar(20) NULL;
                     IF COL_LENGTH('Encomiendas', 'MetodoPago') IS NULL ALTER TABLE Encomiendas ADD MetodoPago nvarchar(30) NULL DEFAULT 'Efectivo';
+                    IF COL_LENGTH('Encomiendas', 'CantidadPaquetes') IS NULL ALTER TABLE Encomiendas ADD CantidadPaquetes int NOT NULL DEFAULT 1;
                     IF COL_LENGTH('Encomiendas', 'OficinaActual') IS NULL ALTER TABLE Encomiendas ADD OficinaActual nvarchar(80) NULL;
                     IF COL_LENGTH('Encomiendas', 'FechaLlegadaOficina') IS NULL ALTER TABLE Encomiendas ADD FechaLlegadaOficina datetime2 NULL;
-                    IF COL_LENGTH('Encomiendas', 'DniQuienRecibe') IS NULL ALTER TABLE Encomiendas ADD DniQuienRecibe nvarchar(20) NULL;
-                    IF COL_LENGTH('Encomiendas', 'CantidadPaquetes') IS NULL ALTER TABLE Encomiendas ADD CantidadPaquetes int NOT NULL DEFAULT 1;
+                    IF COL_LENGTH('Encomiendas', 'DniEntregaValidado') IS NULL ALTER TABLE Encomiendas ADD DniEntregaValidado nvarchar(20) NULL;
                     IF COL_LENGTH('Buses', 'NumeroLicencia') IS NULL ALTER TABLE Buses ADD NumeroLicencia nvarchar(20) NULL;
                     IF COL_LENGTH('Buses', 'Marca') IS NULL ALTER TABLE Buses ADD Marca nvarchar(50) NULL DEFAULT 'Toyota';
                     IF COL_LENGTH('Usuarios', 'AgenciaAsignada') IS NULL ALTER TABLE Usuarios ADD AgenciaAsignada nvarchar(50) NULL;

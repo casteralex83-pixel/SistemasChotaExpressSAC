@@ -83,7 +83,12 @@
 
 <li class="nav-item">
                                     <a class="nav-link nav-link-custom @(currentCtrl == "Encomienda" && currentAct == "Registrar" ? "active" : "")" asp-controller="Encomienda" asp-action="Registrar">
-                                        <i class="fa-solid fa-box me-1"></i> Registrar encomiendas
+                                        <i class="fa-solid fa-box me-1"></i> Enviar encomiendas
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a class="nav-link nav-link-custom @(currentCtrl == "Encomienda" && (currentAct == "Entregar" || currentAct == "RecepcionOficina") ? "active" : "")" asp-controller="Encomienda" asp-action="Entregar">
+                                        <i class="fa-solid fa-barcode me-1"></i> Entregar encomiendas
                                     </a>
                                 </li>
                                 <li class="nav-item">
@@ -99,11 +104,6 @@
                                             <i class="fa-solid fa-boxes-stacked me-1"></i> Registro de encomiendas
                                         </a>
                                     }
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link nav-link-custom @(currentCtrl == "Encomienda" && currentAct == "Escaneo" ? "active" : "")" asp-controller="Encomienda" asp-action="Escaneo">
-                                        <i class="fa-solid fa-barcode me-1"></i> Escáner Encomiendas
-                                    </a>
                                 </li>
                                 <li class="nav-item">
                                     <a class="nav-link nav-link-custom @(currentCtrl == "Encomienda" && currentAct == "ManifiestoTurno" ? "active" : "")" asp-controller="Encomienda" asp-action="ManifiestoTurno">

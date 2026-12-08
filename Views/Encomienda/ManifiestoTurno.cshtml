@@ -10,7 +10,7 @@
 
     var totalRecaudado = Model != null ? Model.Where(e => e.Estado != "Anulado").Sum(e => e.PrecioEnvio) : 0m;
     var count = Model != null ? Model.Count : 0;
-    var totalPaquetes = Model != null ? Model.Where(e => e.Estado != "Anulado").Sum(e => e.CantidadPaquetes) : 0;
+    var totalPaquetes = Model != null ? Model.Where(e => e.Estado != "Anulado").Sum(e => e.CantidadPaquetes < 1 ? 1 : e.CantidadPaquetes) : 0;
     var totalKilos = Model != null ? Model.Sum(e => e.PesoKg ?? 0) : 0;
 
     DateTime horaDt;
@@ -604,7 +604,7 @@
                         <th>Remitente (Envía)</th>
                         <th>Destinatario (Recibe)</th>
                         <th>Descripción / Contenido</th>
-                        <th style="width: 48px; text-align: center;">Cant.</th>
+                        <th style="width: 50px; text-align: center;">Paq.</th>
                         <th style="width: 60px; text-align: center;">Peso</th>
                         <th style="width: 75px; text-align: right;">Total S/</th>
                         <th style="width: 75px; text-align: center;">Estado</th>
@@ -644,7 +644,7 @@
                                     }
                                 </td>
                                 <td style="font-size: 0.72rem;">@enc.Descripcion</td>
-                                <td style="text-align: center; font-weight: 700; font-size: 0.72rem;">@enc.CantidadPaquetes</td>
+                                <td style="text-align: center; font-weight: 700; font-size: 0.75rem;">@(enc.CantidadPaquetes < 1 ? 1 : enc.CantidadPaquetes)</td>
                                 <td style="text-align: center; font-size: 0.72rem;">
                                     @(enc.PesoKg.HasValue ? enc.PesoKg.Value.ToString("0.0") + " kg" : "—")
                                 </td>
@@ -659,6 +659,10 @@
                                     else if (enc.Estado == "En transito")
                                     {
                                         <span class="badge bg-info text-dark" style="font-size: 0.62rem;">EN RUTA</span>
+                                    }
+                                    else if (enc.Estado == "En oficina")
+                                    {
+                                        <span class="badge bg-primary" style="font-size: 0.62rem;">OFICINA @(enc.OficinaActual ?? "")</span>
                                     }
                                     else if (enc.Estado == "Entregado")
                                     {
@@ -680,7 +684,7 @@
             </table>
 
 <div class="totals-summary">
-                <span>Total Envíos: <strong>@count (@totalPaquetes paquetes)</strong></span>
+                <span>Total Encomiendas: <strong>@count envíos (@totalPaquetes paq.)</strong></span>
                 @if (totalKilos > 0)
                 {
                     <span>Peso Total: <strong>@totalKilos.ToString("0.0") kg</strong></span>

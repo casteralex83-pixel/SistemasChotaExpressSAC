@@ -184,24 +184,21 @@
                 <div class="card-body">
                     <div class="row g-3">
 
-<div class="col-md-3">
+<div class="col-md-4">
                             <label asp-for="Descripcion" class="form-label text-muted small fw-bold">Descripción del Contenido <span class="text-danger">*</span></label>
                             <input  asp-for="Descripcion" class="form-control bg-secondary border-0 text-white"
-                                   placeholder="Ej: Ropa, documentos, caja..." required>
+                                   placeholder="Ej: Ropa, documentos, repuestos, caja..." required>
                             <span asp-validation-for="Descripcion" class="text-danger small"></span>
                         </div>
 
 <div class="col-md-2">
-                            <label asp-for="CantidadPaquetes" class="form-label text-info small fw-bold">Cant. Paquetes <span class="text-danger">*</span></label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-secondary border-0 text-info"><i class="fa-solid fa-boxes-stacked"></i></span>
-                                <input  asp-for="CantidadPaquetes" type="number" step="1" min="1" max="999" value="@(Model.CantidadPaquetes > 0 ? Model.CantidadPaquetes : 1)"
-                                       class="form-control bg-secondary border-0 text-white fw-bold" required>
-                            </div>
+                            <label asp-for="CantidadPaquetes" class="form-label text-info small fw-bold"><i class="fa-solid fa-boxes-stacked me-1"></i> Cant. Paquetes <span class="text-danger">*</span></label>
+                            <input  asp-for="CantidadPaquetes" type="number" step="1" min="1" max="999" value="@(Model.CantidadPaquetes < 1 ? 1 : Model.CantidadPaquetes)"
+                                   class="form-control bg-secondary border-0 text-white fw-bold text-center" required>
                             <span asp-validation-for="CantidadPaquetes" class="text-danger small"></span>
                         </div>
 
-<div class="col-md-2">
+<div class="col-md-3">
                             <label asp-for="PesoKg" class="form-label text-muted small fw-bold">Peso (kg)</label>
                             <div class="input-group">
                                 <input  asp-for="PesoKg" type="number" step="0.1" min="0.1"
@@ -210,7 +207,7 @@
                             </div>
                         </div>
 
-<div class="col-md-2">
+<div class="col-md-3">
                             <label asp-for="PrecioEnvio" class="form-label text-warning small fw-bold">Precio Envío (S/) <span class="text-danger">*</span></label>
                             <div class="input-group">
                                 <span class="input-group-text bg-secondary border-0 text-muted">S/</span>
@@ -220,7 +217,7 @@
                             <span asp-validation-for="PrecioEnvio" class="text-danger small"></span>
                         </div>
 
-<div class="col-md-3">
+<div class="col-md-4">
                             <label for="cboMetodoPago" class="form-label text-warning small fw-bold"><i class="fa-solid fa-money-bill-wave me-1"></i> Método de Pago</label>
                             <input  type="hidden" asp-for="MetodoPago" id="txtMetodoPago" value="Efectivo">
                             <div class="d-flex gap-2">

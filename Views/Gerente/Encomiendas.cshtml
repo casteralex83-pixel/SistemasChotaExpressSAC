@@ -10,8 +10,11 @@
             <p class="text-muted mb-0">Panel gerencial — todas las encomiendas del sistema</p>
         </div>
         <div class="d-flex gap-2">
-            <a asp-controller="Encomienda" asp-action="Escaneo" class="btn btn-success btn-sm fw-bold">
-                <i class="fa-solid fa-barcode me-1"></i> Escáner Oficina / Entrega
+            <a asp-controller="Encomienda" asp-action="Entregar" class="btn btn-success btn-sm fw-bold">
+                <i class="fa-solid fa-barcode me-1"></i> Entregar Paquetes (DNI)
+            </a>
+            <a asp-controller="Encomienda" asp-action="RecepcionOficina" class="btn btn-outline-primary btn-sm fw-bold">
+                <i class="fa-solid fa-warehouse me-1"></i> Recepción Oficina
             </a>
             <a asp-controller="Encomienda" asp-action="Rastrear" class="btn btn-outline-info btn-sm fw-bold">
                 <i class="fa-solid fa-magnifying-glass me-1"></i> Rastrear
@@ -159,15 +162,12 @@
                                     @if (enc.ObjetoRuta != null)
                                     { <small><i class="fa-solid fa-route me-1 text-info"></i>@enc.ObjetoRuta.Origen → @enc.ObjetoRuta.Destino</small> }
                                     else { <span class="text-muted">-</span> }
+                                    @if (!string.IsNullOrWhiteSpace(enc.OficinaActual))
+                                    { <div><small class="text-primary fw-semibold"><i class="fa-solid fa-warehouse me-1"></i>@enc.OficinaActual</small></div> }
+                                    <div><small class="text-muted">@(enc.CantidadPaquetes < 1 ? 1 : enc.CantidadPaquetes) paq.</small></div>
                                 </td>
                                 <td class="fw-bold text-success">S/ @enc.PrecioEnvio.ToString("N2")</td>
-                                <td>
-                                    <span class="badge @badgeColor">@enc.Estado</span>
-                                    @if (!string.IsNullOrWhiteSpace(enc.OficinaActual))
-                                    {
-                                        <small class="d-block text-info mt-1"><i class="fa-solid fa-building me-1"></i>@enc.OficinaActual</small>
-                                    }
-                                </td>
+                                <td><span class="badge @badgeColor">@enc.Estado</span></td>
                                 <td><small class="text-muted">@(enc.UsuarioRegistro?.Name ?? "-")</small></td>
                                 <td><small class="text-muted">@enc.FechaRegistro.ToString("dd/MM/yy HH:mm")</small></td>
                                 <td class="text-end">

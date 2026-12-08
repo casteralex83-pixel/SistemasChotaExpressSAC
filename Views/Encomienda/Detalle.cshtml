@@ -51,15 +51,12 @@
 
                 @if (Model.Estado == "Registrado" || Model.Estado == "En transito" || Model.Estado == "En oficina")
                 {
-                    <a asp-action="Escaneo" asp-route-codigo="@Model.CodigoSeguimiento" asp-route-modo="oficina"
-                       class="btn btn-primary btn-sm fw-bold">
-                        <i class="fa-solid fa-building-circle-check me-1"></i> Escanear en Oficina
+                    <a asp-action="Entregar" asp-route-codigo="@Model.CodigoSeguimiento" class="btn btn-success btn-sm fw-bold">
+                        <i class="fa-solid fa-barcode me-1"></i> Entregar (Escáner DNI)
                     </a>
-
-                    <a asp-action="Escaneo" asp-route-codigo="@Model.CodigoSeguimiento" asp-route-modo="entregar"
-                       class="btn btn-success btn-sm fw-bold">
-                        <i class="fa-solid fa-id-card me-1"></i> Entregar (Validar DNI)
-                    </a>
+                    <button type="button" class="btn btn-outline-success btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#modalEntregarDni">
+                        <i class="fa-solid fa-id-card me-1"></i> Validar DNI aquí
+                    </button>
 
                     <form asp-action="CambiarEstado" method="post" class="m-0 d-inline">
                         @Html.AntiForgeryToken()
@@ -122,7 +119,7 @@
                             else if (estados[i] == "En transito")
                             { <i class="fa-solid fa-truck-fast text-white"></i> }
                             else if (estados[i] == "En oficina")
-                            { <i class="fa-solid fa-building text-white"></i> }
+                            { <i class="fa-solid fa-warehouse text-white"></i> }
                             else
                             { <i class="fa-solid fa-circle-check text-white"></i> }
                         </div>
@@ -130,7 +127,7 @@
                     </div>
                     @if (i < estados.Length - 1)
                     {
-                        <div style="height:2px;width:45px;background:@(i < estadoIdx && Model.Estado != "Anulado" ? "#F37021" : "rgba(255,255,255,0.1)")"></div>
+                        <div style="height:2px;width:60px;background:@(i < estadoIdx && Model.Estado != "Anulado" ? "#F37021" : "rgba(255,255,255,0.1)")"></div>
                     }
                 </div>
             }
@@ -203,7 +200,7 @@
                             <div class="col-md-3">
                                 <small class="text-muted text-uppercase">Descripción</small>
                                 <p class="text-white mb-0 fw-semibold">@Model.Descripcion</p>
-                                <small class="text-info fw-semibold"><i class="fa-solid fa-boxes-stacked me-1"></i>@Model.CantidadPaquetes @(Model.CantidadPaquetes == 1 ? "paquete" : "paquetes")</small>
+                                <small class="text-info fw-bold">Cantidad: @(Model.CantidadPaquetes < 1 ? 1 : Model.CantidadPaquetes) paquete(s)</small>
                             </div>
                             <div class="col-md-2 text-center">
                                 <small class="text-muted text-uppercase">Peso</small>
@@ -212,10 +209,14 @@
                                 </p>
                             </div>
                             <div class="col-md-2 text-center">
-                                <small class="text-muted text-uppercase">Ruta</small>
+                                <small class="text-muted text-uppercase">Ruta / Oficina</small>
                                 <p class="text-info mb-0 small fw-semibold">
                                     @(Model.ObjetoRuta != null ? $"{Model.ObjetoRuta.Origen} - {Model.ObjetoRuta.Destino}" : "-")
                                 </p>
+                                @if (!string.IsNullOrWhiteSpace(Model.OficinaActual))
+                                {
+                                    <small class="text-primary d-block fw-bold"><i class="fa-solid fa-warehouse me-1"></i>En: @Model.OficinaActual</small>
+                                }
                             </div>
                             <div class="col-md-2 text-center">
                                 <small class="text-muted text-uppercase">Clave de Recojo</small>
@@ -255,25 +256,21 @@
             </div>
 
 <div class="col-12">
-                <div class="row text-center g-2">
+                <div class="row text-center">
                     <div class="col-md-3">
                         <small class="text-muted d-block">Fecha de registro</small>
                         <span class="text-white">@Model.FechaRegistro.ToString("dd/MM/yyyy HH:mm")</span>
                     </div>
                     <div class="col-md-3">
-                        <small class="text-muted d-block">Oficina actual / Llegada</small>
-                        <span class="text-info fw-semibold">@(string.IsNullOrWhiteSpace(Model.OficinaActual) ? "-" : Model.OficinaActual)</span>
-                        @if (Model.FechaLlegadaOficina.HasValue)
-                        {
-                            <small class="d-block text-muted">@Model.FechaLlegadaOficina.Value.ToString("dd/MM/yyyy HH:mm")</small>
-                        }
+                        <small class="text-muted d-block">Llegada a oficina</small>
+                        <span class="text-white">@(Model.FechaLlegadaOficina.HasValue ? $"{Model.OficinaActual} ({Model.FechaLlegadaOficina.Value:dd/MM/yyyy HH:mm})" : (Model.OficinaActual ?? "-"))</span>
                     </div>
                     <div class="col-md-3">
                         <small class="text-muted d-block">Fecha de entrega</small>
                         <span class="text-white">@(Model.FechaEntrega.HasValue ? Model.FechaEntrega.Value.ToString("dd/MM/yyyy HH:mm") : "-")</span>
-                        @if (!string.IsNullOrWhiteSpace(Model.DniQuienRecibe))
+                        @if (!string.IsNullOrWhiteSpace(Model.DniEntregaValidado))
                         {
-                            <small class="d-block text-success fw-semibold"><i class="fa-solid fa-id-card me-1"></i>DNI: @Model.DniQuienRecibe</small>
+                            <small class="text-success d-block fw-bold">DNI validado: @Model.DniEntregaValidado</small>
                         }
                     </div>
                     <div class="col-md-3">
@@ -282,6 +279,38 @@
                     </div>
                 </div>
             </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade no-print" id="modalEntregarDni" tabindex="-1" aria-labelledby="modalEntregarDniLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-dark text-white border border-success">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title text-success fw-bold" id="modalEntregarDniLabel">
+                    <i class="fa-solid fa-id-card me-2"></i>Validar DNI para Entrega (@Model.CodigoSeguimiento)
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form asp-action="MarcarEntregada" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.Id_Encomienda">
+                <div class="modal-body">
+                    <p class="small text-muted mb-2">
+                        Destinatario: <strong class="text-white">@Model.NombreDestinatario</strong>
+                    </p>
+                    <label for="txtModalDniEntrega" class="form-label text-info small fw-bold">Escanee o ingrese el DNI del destinatario</label>
+                    <input type="text" id="txtModalDniEntrega" name="dniEscaneado" class="form-control form-control-lg bg-secondary border-0 text-white font-monospace fw-bold"
+                           placeholder="Escanee el DNI aquí..." autocomplete="off" required>
+                    <small class="text-muted d-block mt-2">Si el DNI no coincide exactamente con el registrado en el paquete, la entrega será bloqueada.</small>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-outline-light btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success btn-sm fw-bold px-3">
+                        <i class="fa-solid fa-circle-check me-1"></i> Verificar DNI y Entregar
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
