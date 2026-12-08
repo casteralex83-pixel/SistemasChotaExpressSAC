@@ -79,6 +79,16 @@
     @Html.AntiForgeryToken()
 </form>
 
+<div class="alert alert-dark border border-secondary d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+    <div class="small">
+        <span class="badge bg-warning text-dark me-2"><i class="fa-solid fa-barcode me-1"></i>Lector USB</span>
+        <span>Haz clic en el campo y escanea directo con tu pistola de código de barras.</span>
+        <span class="mx-2 text-muted">|</span>
+        <span class="badge bg-info text-dark me-2"><i class="fa-solid fa-camera me-1"></i>Cámara</span>
+        <span>Usa el botón de cámara en cada campo para escanear con webcam, celular o foto.</span>
+    </div>
+</div>
+
 <div class="d-flex gap-2 flex-wrap mb-4">
     <button type="button" id="tabEntrega" class="scanner-tab-btn @(modoInicial == "entrega" ? "active-entrega" : "")" onclick="cambiarModo('entrega')">
         <i class="fa-solid fa-hand-holding-box me-2"></i>1. Entregar Paquete (Validar DNI)
@@ -89,15 +99,23 @@
 </div>
 
 <div id="modalCamaraWrap" class="card bg-dark border-warning mb-4 d-none">
-    <div class="card-header bg-transparent border-secondary d-flex justify-content-between align-items-center">
+    <div class="card-header bg-transparent border-secondary d-flex justify-content-between align-items-center flex-wrap gap-2">
         <h6 class="text-warning mb-0"><i class="fa-solid fa-camera me-2"></i>Escáner por Cámara <span id="lblDestinoCamara" class="text-muted small ms-2"></span></h6>
-        <button type="button" class="btn btn-sm btn-outline-danger" onclick="cerrarCamara()">
-            <i class="fa-solid fa-xmark me-1"></i> Cerrar Cámara
-        </button>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <select id="cboCamara" class="form-select form-select-sm bg-secondary border-0 text-white d-none" style="max-width: 240px;" onchange="cambiarCamaraSeleccionada()"></select>
+            <label class="btn btn-sm btn-outline-info mb-0" title="Tomar foto o subir imagen con código de barras">
+                <i class="fa-solid fa-image me-1"></i> Subir / Tomar Foto
+                <input type="file" id="fileFotoCodigo" accept="image/*" capture="environment" class="d-none" onchange="escanearDesdeArchivo(this)">
+            </label>
+            <button type="button" class="btn btn-sm btn-outline-danger" onclick="cerrarCamara()">
+                <i class="fa-solid fa-xmark me-1"></i> Cerrar Cámara
+            </button>
+        </div>
     </div>
     <div class="card-body">
-        <div id="readerCamara" style="max-width: 460px; margin: 0 auto;"></div>
-        <p class="text-center text-muted small mt-2 mb-0">Apunta la cámara al código de barras de la boleta o del DNI.</p>
+        <div id="alertaCamara" class="alert alert-danger border-0 d-none mb-3"></div>
+        <div id="readerCamara" style="max-width: 480px; margin: 0 auto;"></div>
+        <p class="text-center text-muted small mt-2 mb-0">Apunta la cámara al código de barras de la boleta o del DNI, o usa <strong>Subir / Tomar Foto</strong>.</p>
     </div>
 </div>
 
@@ -646,43 +664,159 @@
             contador.textContent = `${tbody.querySelectorAll('tr').length} registrados`;
         }
 
+        function aplicarResultadoEscaneo(texto) {
+            const valor = (texto || '').trim();
+            if (!valor) return;
+            cerrarCamara();
+            if (destinoCamara === 'codigoEntrega') {
+                document.getElementById('txtCodigoEntrega').value = valor;
+                buscarPaqueteEntrega();
+            } else if (destinoCamara === 'dniEntrega') {
+                document.getElementById('txtDniEscaneado').value = valor;
+                confirmarEntregaPorDni();
+            } else if (destinoCamara === 'codigoOficina') {
+                document.getElementById('txtCodigoOficina').value = valor;
+                registrarEnOficina();
+            }
+        }
+
+        function crearInstanciaHtml5Qrcode() {
+            const config = { verbose: false };
+            if (typeof Html5QrcodeSupportedFormats !== 'undefined') {
+                config.formatsToSupport = [
+                    Html5QrcodeSupportedFormats.CODE_128,
+                    Html5QrcodeSupportedFormats.CODE_39,
+                    Html5QrcodeSupportedFormats.PDF_417,
+                    Html5QrcodeSupportedFormats.QR_CODE,
+                    Html5QrcodeSupportedFormats.EAN_13,
+                    Html5QrcodeSupportedFormats.EAN_8,
+                    Html5QrcodeSupportedFormats.CODABAR,
+                    Html5QrcodeSupportedFormats.ITF,
+                    Html5QrcodeSupportedFormats.DATA_MATRIX
+                ];
+            }
+            config.experimentalFeatures = { useBarCodeDetectorIfSupported: true };
+            return new Html5Qrcode('readerCamara', config);
+        }
+
+        async function iniciarStreamCamara(cameraIdOrConfig) {
+            const scanConfig = {
+                fps: 12,
+                qrbox: (viewfinderWidth, viewfinderHeight) => ({
+                    width: Math.max(200, Math.min(340, Math.floor(viewfinderWidth * 0.85))),
+                    height: Math.max(110, Math.min(180, Math.floor(viewfinderHeight * 0.6)))
+                })
+            };
+            await html5Scanner.start(
+                cameraIdOrConfig,
+                scanConfig,
+                (decodedText) => aplicarResultadoEscaneo(decodedText),
+                () => { }
+            );
+        }
+
+        function mostrarErrorCamara(err) {
+            const div = document.getElementById('alertaCamara');
+            const msgRaw = (err && (err.message || err.name || String(err))) || '';
+            let detalle = 'No se pudo iniciar la cámara en vivo.';
+            if (/NotAllowedError|Permission/i.test(msgRaw)) {
+                detalle = 'Permiso de cámara bloqueado por el navegador. Haz clic en el ícono de candado/cámara junto a la URL para permitirla, o usa "Subir / Tomar Foto" o tu lector USB.';
+            } else if (/NotFoundError|DevicesNotFound/i.test(msgRaw)) {
+                detalle = 'No se detectó cámara web conectada en este equipo. Puedes usar "Subir / Tomar Foto" o el lector de código de barras USB.';
+            } else if (/NotReadableError|TrackStartError/i.test(msgRaw)) {
+                detalle = 'La cámara está siendo usada por otra aplicación. Ciérrala e intenta de nuevo, o usa "Subir / Tomar Foto".';
+            } else if (window.isSecureContext === false) {
+                detalle = 'La cámara en vivo requiere conexión HTTPS o localhost. Usa "Subir / Tomar Foto" o el lector USB.';
+            }
+            div.innerHTML = `<i class="fa-solid fa-triangle-exclamation me-2"></i>${detalle}`;
+            div.classList.remove('d-none');
+        }
+
         async function abrirCamara(destino) {
             if (typeof Html5Qrcode === 'undefined') {
-                alert('La librería de cámara no se pudo cargar. Use el lector de código de barras USB o ingrese el código.');
+                alert('La librería de cámara no se pudo cargar. Verifique su conexión o use el lector de código de barras USB.');
                 return;
             }
 
             destinoCamara = destino;
             const wrap = document.getElementById('modalCamaraWrap');
             const lbl = document.getElementById('lblDestinoCamara');
+            const alertaCamara = document.getElementById('alertaCamara');
+            const cboCamara = document.getElementById('cboCamara');
+
             lbl.textContent = destino === 'dniEntrega' ? '(Escaneando DNI)' : '(Escaneando Boleta)';
+            alertaCamara.classList.add('d-none');
             wrap.classList.remove('d-none');
 
             await cerrarCamara(false);
+            html5Scanner = crearInstanciaHtml5Qrcode();
 
-            html5Scanner = new Html5Qrcode('readerCamara');
             try {
-                await html5Scanner.start(
-                    { facingMode: 'environment' },
-                    { fps: 10, qrbox: { width: 280, height: 140 } },
-                    (decodedText) => {
-                        cerrarCamara();
-                        if (destinoCamara === 'codigoEntrega') {
-                            document.getElementById('txtCodigoEntrega').value = decodedText.trim();
-                            buscarPaqueteEntrega();
-                        } else if (destinoCamara === 'dniEntrega') {
-                            document.getElementById('txtDniEscaneado').value = decodedText.trim();
-                            confirmarEntregaPorDni();
-                        } else if (destinoCamara === 'codigoOficina') {
-                            document.getElementById('txtCodigoOficina').value = decodedText.trim();
-                            registrarEnOficina();
+                let cameras = [];
+                try {
+                    cameras = await Html5Qrcode.getCameras();
+                } catch (camEnumErr) {
+                    cameras = [];
+                }
+
+                if (cameras && cameras.length > 0) {
+                    cboCamara.innerHTML = '';
+                    let idPreferido = cameras[0].id;
+                    cameras.forEach((cam, idx) => {
+                        const opt = document.createElement('option');
+                        opt.value = cam.id;
+                        opt.textContent = cam.label || `Cámara ${idx + 1}`;
+                        if (/back|rear|trasera|environment/i.test(cam.label || '')) {
+                            idPreferido = cam.id;
                         }
-                    },
-                    () => { }
-                );
+                        cboCamara.appendChild(opt);
+                    });
+                    cboCamara.value = idPreferido;
+                    cboCamara.classList.toggle('d-none', cameras.length <= 1);
+                    await iniciarStreamCamara(idPreferido);
+                } else {
+                    cboCamara.classList.add('d-none');
+                    try {
+                        await iniciarStreamCamara({ facingMode: 'user' });
+                    } catch {
+                        await iniciarStreamCamara({ facingMode: 'environment' });
+                    }
+                }
             } catch (err) {
-                wrap.classList.add('d-none');
-                alert('No se pudo acceder a la cámara. Verifique permisos o use el lector físico de código de barras.');
+                mostrarErrorCamara(err);
+            }
+        }
+
+        async function cambiarCamaraSeleccionada() {
+            const camId = document.getElementById('cboCamara').value;
+            if (!camId) return;
+            document.getElementById('alertaCamara').classList.add('d-none');
+            await cerrarCamara(false);
+            html5Scanner = crearInstanciaHtml5Qrcode();
+            try {
+                await iniciarStreamCamara(camId);
+            } catch (err) {
+                mostrarErrorCamara(err);
+            }
+        }
+
+        async function escanearDesdeArchivo(input) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            const alertaCamara = document.getElementById('alertaCamara');
+            alertaCamara.classList.add('d-none');
+
+            try {
+                await cerrarCamara(false);
+                const fileScanner = crearInstanciaHtml5Qrcode();
+                const texto = await fileScanner.scanFile(file, true);
+                fileScanner.clear();
+                aplicarResultadoEscaneo(texto);
+            } catch (err) {
+                alertaCamara.innerHTML = '<i class="fa-solid fa-triangle-exclamation me-2"></i>No se detectó ningún código de barras legible en la imagen. Intente acercar o enfocar mejor.';
+                alertaCamara.classList.remove('d-none');
+            } finally {
+                input.value = '';
             }
         }
 
