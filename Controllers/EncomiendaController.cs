@@ -677,7 +677,14 @@ namespace SistemaChotaExpress.Controllers
                 return true;
             }
 
-            var tokens = limpio.Split(new[] { '|', ';', ',', '\t', '\r', '\n', ' ', ':', '/' }, StringSplitOptions.RemoveEmptyEntries);
+            if (Regex.IsMatch(esperado, @"^\d+$") &&
+                Regex.IsMatch(limpio, $@"(?<!\d){Regex.Escape(esperado)}(?!\d)"))
+            {
+                documentoNormalizado = esperado;
+                return true;
+            }
+
+            var tokens = limpio.Split(new[] { '|', ';', ',', '\t', '\r', '\n', ' ', ':', '/', '<' }, StringSplitOptions.RemoveEmptyEntries);
             foreach (var token in tokens)
             {
                 if (string.Equals(token.Trim().Trim('*'), esperado, StringComparison.OrdinalIgnoreCase))
