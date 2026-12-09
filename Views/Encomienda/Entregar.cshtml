@@ -27,9 +27,18 @@
     }
     .scanner-tab-btn.active-entrega {
         background: #10b981;
-        color: #06281e;
+        color: #ffffff;
         border-color: #10b981;
         box-shadow: 0 4px 16px rgba(16, 185, 129, 0.35);
+    }
+    body.light-mode .scanner-tab-btn:not(.active-oficina):not(.active-entrega) {
+        background: #ffffff;
+        color: #334155;
+        border-color: #cbd5e1;
+    }
+    body.light-mode .scanner-tab-btn:not(.active-oficina):not(.active-entrega):hover {
+        background: #f1f5f9;
+        color: #0f172a;
     }
     .barcode-input {
         font-family: 'Courier New', monospace;
@@ -59,12 +68,12 @@
                     <i class="fa-solid fa-lock me-1"></i>Oficina: @agenciaUsuario
                 </span>
             }
-            <a asp-action="Registrar" class="btn btn-outline-warning btn-sm fw-bold px-3">
-                <i class="fa-solid fa-box me-1"></i> Enviar Paquete
+            <a asp-action="Registrar" class="btn btn-warning text-dark btn-sm fw-bold px-3">
+                <i class="fa-solid fa-box me-1"></i> 1. Enviar Encomienda
             </a>
-            <a asp-action="Index" asp-route-estado="En oficina" class="btn btn-outline-primary btn-sm px-2">En Oficina</a>
-            <a asp-action="Index" asp-route-estado="En transito" class="btn btn-outline-info btn-sm px-2">En Tránsito</a>
-            <a asp-action="Index" asp-route-estado="Entregado" class="btn btn-outline-success btn-sm px-2">Entregadas</a>
+            <a asp-action="Index" asp-route-estado="En oficina" class="btn btn-outline-primary btn-sm fw-bold px-2">En Oficina</a>
+            <a asp-action="Index" asp-route-estado="En transito" class="btn btn-outline-info btn-sm fw-bold px-2">En Tránsito</a>
+            <a asp-action="Index" asp-route-estado="Entregado" class="btn btn-outline-success btn-sm fw-bold px-2">Entregadas</a>
         </div>
     </div>
 </div>

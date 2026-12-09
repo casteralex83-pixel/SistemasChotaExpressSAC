@@ -64,51 +64,93 @@
 
                             @if (!isInicio)
                             {
-                                
-                                <li class="nav-item">
-                                    <a class="nav-link nav-link-custom @(currentCtrl == "Venta" && currentAct == "BuscarViajes" ? "active" : "")" asp-controller="Venta" asp-action="BuscarViajes" id="navLinkVenderPasajes" aria-label="Principal Vender Pasajes">
-                                        <i class="fa-solid fa-cart-shopping me-1" aria-hidden="true"></i> Vender Pasajes
+                                var isPasajesActive = currentCtrl == "Venta" || currentCtrl == "Proforma";
+                                var isEncomiendasActive = currentCtrl == "Encomienda" || (currentCtrl == "Gerente" && currentAct == "Encomiendas");
+
+                                <li class="nav-item dropdown">
+                                    <a class="nav-link nav-link-custom dropdown-toggle @(isPasajesActive ? "active" : "")"
+                                       href="#" id="navDropdownPasajes" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                        <i class="fa-solid fa-ticket me-1"></i> Pasajes
                                     </a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link nav-link-custom @(currentCtrl == "Venta" && currentAct == "MisVentas" ? "active" : "")" asp-controller="Venta" asp-action="MisVentas">
-                                        <i class="fa-solid fa-list-check me-1"></i> Registro de pasajes vendidos
-                                    </a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link nav-link-custom @(currentCtrl == "Proforma" ? "active" : "")" asp-controller="Proforma" asp-action="Index">
-                                        <i class="fa-solid fa-file-invoice-dollar me-1"></i> Proformas de Viaje
-                                    </a>
+                                    <ul class="dropdown-menu custom-dropdown-menu" aria-labelledby="navDropdownPasajes">
+                                        <li>
+                                            <a class="dropdown-item @(currentCtrl == "Venta" && currentAct == "BuscarViajes" ? "active" : "")"
+                                               asp-controller="Venta" asp-action="BuscarViajes" id="navLinkVenderPasajes" aria-label="Principal Vender Pasajes">
+                                                <i class="fa-solid fa-cart-shopping me-2 text-warning"></i> Vender Pasajes
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <a class="dropdown-item @(currentCtrl == "Venta" && currentAct == "MisVentas" ? "active" : "")"
+                                               asp-controller="Venta" asp-action="MisVentas">
+                                                <i class="fa-solid fa-list-check me-2 text-success"></i> Registro de Pasajes
+                                            </a>
+                                        </li>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li>
+                                            <a class="dropdown-item @(currentCtrl == "Proforma" ? "active" : "")"
+                                               asp-controller="Proforma" asp-action="Index">
+                                                <i class="fa-solid fa-file-invoice-dollar me-2" style="color: #f43f5e;"></i> Proformas de Viaje
+                                            </a>
+                                        </li>
+                                    </ul>
                                 </li>
 
-<li class="nav-item">
-                                    <a class="nav-link nav-link-custom @(currentCtrl == "Encomienda" && currentAct == "Registrar" ? "active" : "")" asp-controller="Encomienda" asp-action="Registrar">
-                                        <i class="fa-solid fa-box me-1"></i> Enviar encomiendas
+                                <li class="nav-item dropdown">
+                                    <a class="nav-link nav-link-custom dropdown-toggle @(isEncomiendasActive ? "active" : "")"
+                                       href="#" id="navDropdownEncomiendas" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                        <i class="fa-solid fa-boxes-stacked me-1"></i> Encomiendas
                                     </a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link nav-link-custom @(currentCtrl == "Encomienda" && (currentAct == "Entregar" || currentAct == "RecepcionOficina") ? "active" : "")" asp-controller="Encomienda" asp-action="Entregar">
-                                        <i class="fa-solid fa-barcode me-1"></i> Entregar encomiendas
-                                    </a>
-                                </li>
-                                <li class="nav-item">
-                                    @if (isGerente)
-                                    {
-                                        <a class="nav-link nav-link-custom @(currentCtrl == "Gerente" && currentAct == "Encomiendas" ? "active" : "")" asp-controller="Gerente" asp-action="Encomiendas">
-                                            <i class="fa-solid fa-boxes-stacked me-1"></i> Registro de encomiendas
-                                        </a>
-                                    }
-                                    else
-                                    {
-                                        <a class="nav-link nav-link-custom @(currentCtrl == "Encomienda" && currentAct == "Index" ? "active" : "")" asp-controller="Encomienda" asp-action="Index">
-                                            <i class="fa-solid fa-boxes-stacked me-1"></i> Registro de encomiendas
-                                        </a>
-                                    }
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link nav-link-custom @(currentCtrl == "Encomienda" && currentAct == "ManifiestoTurno" ? "active" : "")" asp-controller="Encomienda" asp-action="ManifiestoTurno">
-                                        <i class="fa-solid fa-clipboard-list me-1"></i> Manifiesto de encomiendas por turno
-                                    </a>
+                                    <ul class="dropdown-menu custom-dropdown-menu" aria-labelledby="navDropdownEncomiendas">
+                                        <li><span class="dropdown-header">Flujo Operativo</span></li>
+                                        <li>
+                                            <a class="dropdown-item @(currentCtrl == "Encomienda" && currentAct == "Registrar" ? "active" : "")"
+                                               asp-controller="Encomienda" asp-action="Registrar">
+                                                <i class="fa-solid fa-box me-2 text-info"></i> 1. Enviar Encomiendas
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <a class="dropdown-item @(currentCtrl == "Encomienda" && currentAct == "RecepcionOficina" ? "active" : "")"
+                                               asp-controller="Encomienda" asp-action="RecepcionOficina">
+                                                <i class="fa-solid fa-warehouse me-2" style="color: #0d9488;"></i> 2. Recepción de Paquetes
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <a class="dropdown-item @(currentCtrl == "Encomienda" && currentAct == "Entregar" ? "active" : "")"
+                                               asp-controller="Encomienda" asp-action="Entregar">
+                                                <i class="fa-solid fa-barcode me-2 text-success"></i> 3. Entregar Paquetes (DNI)
+                                            </a>
+                                        </li>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li><span class="dropdown-header">Control y Despacho</span></li>
+                                        <li>
+                                            @if (isGerente)
+                                            {
+                                                <a class="dropdown-item @(currentCtrl == "Gerente" && currentAct == "Encomiendas" ? "active" : "")"
+                                                   asp-controller="Gerente" asp-action="Encomiendas">
+                                                    <i class="fa-solid fa-boxes-stacked me-2 text-warning"></i> Registro de Encomiendas
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <a class="dropdown-item @(currentCtrl == "Encomienda" && currentAct == "Index" ? "active" : "")"
+                                                   asp-controller="Encomienda" asp-action="Index">
+                                                    <i class="fa-solid fa-boxes-stacked me-2 text-warning"></i> Registro de Encomiendas
+                                                </a>
+                                            }
+                                        </li>
+                                        <li>
+                                            <a class="dropdown-item @(currentCtrl == "Encomienda" && currentAct == "ManifiestoTurno" ? "active" : "")"
+                                               asp-controller="Encomienda" asp-action="ManifiestoTurno">
+                                                <i class="fa-solid fa-clipboard-list me-2" style="color: #8b5cf6;"></i> Manifiesto por Turno
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <a class="dropdown-item @(currentCtrl == "Encomienda" && currentAct == "Rastrear" ? "active" : "")"
+                                               asp-controller="Encomienda" asp-action="Rastrear">
+                                                <i class="fa-solid fa-magnifying-glass me-2 text-info"></i> Rastrear Paquete
+                                            </a>
+                                        </li>
+                                    </ul>
                                 </li>
                             }
                         }
