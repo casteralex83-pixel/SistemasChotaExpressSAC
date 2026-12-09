@@ -890,6 +890,12 @@ body.light-mode .hour-pill-btn.btn-teal-active {
 }
 
 
+header,
+.custom-navbar {
+    position: relative;
+    z-index: 1030;
+}
+
 .custom-dropdown-menu {
     background: #1b1826;
     border: 1px solid rgba(255, 255, 255, 0.14);
@@ -898,6 +904,7 @@ body.light-mode .hour-pill-btn.btn-teal-active {
     min-width: 245px;
     box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
     margin-top: 0.4rem !important;
+    z-index: 1040 !important;
 }
 .custom-dropdown-menu .dropdown-header {
     font-size: 0.7rem;
