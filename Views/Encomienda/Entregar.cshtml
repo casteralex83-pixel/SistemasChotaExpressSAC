@@ -171,8 +171,23 @@
                     </div>
 
                     <div class="mb-3">
+                        <label for="cboOrigenRecepcion" class="form-label text-muted small fw-bold">
+                            2. ¿De dónde viene el paquete? (Oficina de origen — opcional)
+                        </label>
+                        <select id="cboOrigenRecepcion" class="form-select bg-secondary border-0 text-white fw-semibold">
+                            <option value="">-- Cualquier oficina de origen --</option>
+                            @foreach (var lugar in lugares)
+                            {
+                                if (oficinaBloqueada && string.Equals(lugar, agenciaUsuario, StringComparison.OrdinalIgnoreCase)) { continue; }
+                                <option value="@lugar">@lugar</option>
+                            }
+                        </select>
+                        <small class="text-muted d-block mt-1">Si eliges un origen (ej. Chota), el sistema alertará en rojo si el paquete vino de otra ciudad.</small>
+                    </div>
+
+                    <div class="mb-3">
                         <label for="txtCodigoOficina" class="form-label text-warning small fw-bold">
-                            2. Escanear Código de Barras del Paquete / Boleta
+                            3. Escanear Código de Barras del Paquete / Boleta
                         </label>
                         <div class="input-group input-group-lg">
                             <span class="input-group-text bg-secondary border-0 text-info">
@@ -257,27 +272,42 @@
                     }
                 </div>
                 <div class="card-body">
-                    <div class="mb-3">
-                        <label for="cboOficinaEntrega" class="form-label text-muted small fw-bold">Oficina desde donde entrega</label>
-                        @if (oficinaBloqueada)
-                        {
-                            <div class="input-group">
-                                <span class="input-group-text bg-warning border-0 text-dark"><i class="fa-solid fa-lock"></i></span>
-                                <input type="text" class="form-control bg-secondary border-0 text-white fw-bold" value="@agenciaUsuario" readonly disabled>
-                                <input type="hidden" id="cboOficinaEntrega" value="@agenciaUsuario">
-                            </div>
-                        }
-                        else
-                        {
-                            <select id="cboOficinaEntrega" class="form-select bg-secondary border-0 text-white">
-                                <option value="">-- Todas las oficinas (sin restricción) --</option>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label for="cboOficinaEntrega" class="form-label text-muted small fw-bold">Oficina desde donde entrega</label>
+                            @if (oficinaBloqueada)
+                            {
+                                <div class="input-group">
+                                    <span class="input-group-text bg-warning border-0 text-dark"><i class="fa-solid fa-lock"></i></span>
+                                    <input type="text" class="form-control bg-secondary border-0 text-white fw-bold" value="@agenciaUsuario" readonly disabled>
+                                    <input type="hidden" id="cboOficinaEntrega" value="@agenciaUsuario">
+                                </div>
+                            }
+                            else
+                            {
+                                <select id="cboOficinaEntrega" class="form-select bg-secondary border-0 text-white">
+                                    <option value="">-- Todas las oficinas (sin restricción) --</option>
+                                    @foreach (var lugar in lugares)
+                                    {
+                                        var sel = string.Equals(lugar, agenciaUsuario, StringComparison.OrdinalIgnoreCase);
+                                        <option value="@lugar" selected="@sel">@lugar</option>
+                                    }
+                                </select>
+                            }
+                        </div>
+                        <div class="col-md-6">
+                            <label for="cboOrigenEntrega" class="form-label text-info small fw-bold">
+                                <i class="fa-solid fa-location-dot me-1"></i>¿De dónde viene el paquete? (Origen)
+                            </label>
+                            <select id="cboOrigenEntrega" class="form-select bg-secondary border-0 text-white fw-semibold" onchange="if(document.getElementById('txtBuscarCliente').value.trim() || this.value) buscarEncomiendasCliente();">
+                                <option value="">-- Todas las oficinas de origen --</option>
                                 @foreach (var lugar in lugares)
                                 {
-                                    var sel = string.Equals(lugar, agenciaUsuario, StringComparison.OrdinalIgnoreCase);
-                                    <option value="@lugar" selected="@sel">@lugar</option>
+                                    if (oficinaBloqueada && string.Equals(lugar, agenciaUsuario, StringComparison.OrdinalIgnoreCase)) { continue; }
+                                    <option value="@lugar">@lugar</option>
                                 }
                             </select>
-                        }
+                        </div>
                     </div>
 
                     <div class="mb-3">
@@ -501,6 +531,7 @@
         async function buscarEncomiendasCliente() {
             const termino = document.getElementById('txtBuscarCliente').value.trim();
             const oficina = (document.getElementById('cboOficinaEntrega')?.value || '').trim();
+            const origen = (document.getElementById('cboOrigenEntrega')?.value || '').trim();
             const alertaBusq = document.getElementById('alertaBusquedaEntrega');
             const listaWrap = document.getElementById('listaResultadosWrap');
             const tbody = document.querySelector('#tablaResultadosEntrega tbody');
@@ -508,14 +539,14 @@
             alertaBusq.classList.add('d-none');
             document.getElementById('alertaResultadoEntrega').classList.add('d-none');
 
-            if (!termino) {
+            if (!termino && !origen) {
                 alertaBusq.className = 'alert alert-warning border-0 mb-3';
-                alertaBusq.innerHTML = '<i class="fa-solid fa-circle-info me-2"></i>Ingrese apellidos y nombres del destinatario, DNI o código de barras.';
+                alertaBusq.innerHTML = '<i class="fa-solid fa-circle-info me-2"></i>Ingrese apellidos y nombres del destinatario, DNI, código o seleccione de dónde viene el paquete.';
                 return;
             }
 
             try {
-                const url = `/Encomienda/BuscarParaEntrega?termino=${encodeURIComponent(termino)}&oficina=${encodeURIComponent(oficina)}`;
+                const url = `/Encomienda/BuscarParaEntrega?termino=${encodeURIComponent(termino)}&oficina=${encodeURIComponent(oficina)}&origen=${encodeURIComponent(origen)}`;
                 const resp = await fetch(url);
                 const data = await resp.json();
 
@@ -756,6 +787,7 @@
 
         async function registrarEnOficina() {
             const oficina = (document.getElementById('cboOficinaRecepcion')?.value || '').trim();
+            const origenEsperado = (document.getElementById('cboOrigenRecepcion')?.value || '').trim();
             const codigo = document.getElementById('txtCodigoOficina').value.trim();
 
             if (!oficina) {
@@ -772,6 +804,9 @@
             const formData = new URLSearchParams();
             formData.append('codigo', codigo);
             formData.append('oficina', oficina);
+            if (origenEsperado) {
+                formData.append('origenEsperado', origenEsperado);
+            }
             formData.append('__RequestVerificationToken', getToken());
 
             try {

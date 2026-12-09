@@ -603,12 +603,14 @@ namespace SistemaChotaExpress.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> BuscarParaEntrega(string? termino, string? oficina = null)
+        public async Task<IActionResult> BuscarParaEntrega(string? termino, string? oficina = null, string? origen = null)
         {
-            if (string.IsNullOrWhiteSpace(termino))
-                return Json(new { ok = false, mensaje = "Ingrese apellidos y nombres del destinatario, DNI o código de encomienda." });
+            string q = termino?.Trim() ?? string.Empty;
+            string origenLimpio = origen?.Trim() ?? string.Empty;
 
-            string q = termino.Trim();
+            if (string.IsNullOrWhiteSpace(q) && string.IsNullOrWhiteSpace(origenLimpio))
+                return Json(new { ok = false, mensaje = "Ingrese apellidos y nombres del destinatario, DNI, código o seleccione de dónde viene el paquete." });
+
             string qLower = q.ToLower();
             string qUpper = q.ToUpperInvariant();
 
@@ -617,28 +619,65 @@ namespace SistemaChotaExpress.Controllers
 
             var resultados = new List<Encomienda>();
 
-            var exacto = await BuscarEncomiendaPorCodigoAsync(q);
-            if (exacto != null)
+            if (!string.IsNullOrWhiteSpace(q))
             {
-                resultados.Add(exacto);
+                var exacto = await BuscarEncomiendaPorCodigoAsync(q);
+                if (exacto != null)
+                {
+                    resultados.Add(exacto);
+                }
+                else
+                {
+                    resultados = await _context.Encomiendas
+                        .Include(e => e.ObjetoRuta)
+                        .Include(e => e.UsuarioRegistro)
+                        .Where(e =>
+                            e.NombreDestinatario.ToLower().Contains(qLower) ||
+                            e.NombreRemitente.ToLower().Contains(qLower) ||
+                            e.CodigoSeguimiento.ToUpper().Contains(qUpper) ||
+                            (e.DniDestinatario != null && e.DniDestinatario.Contains(q)))
+                        .OrderByDescending(e => e.FechaRegistro)
+                        .Take(35)
+                        .ToListAsync();
+                }
             }
             else
             {
-                resultados = await _context.Encomiendas
+                var query = _context.Encomiendas
                     .Include(e => e.ObjetoRuta)
                     .Include(e => e.UsuarioRegistro)
-                    .Where(e =>
-                        e.NombreDestinatario.ToLower().Contains(qLower) ||
-                        e.NombreRemitente.ToLower().Contains(qLower) ||
-                        e.CodigoSeguimiento.ToUpper().Contains(qUpper) ||
-                        (e.DniDestinatario != null && e.DniDestinatario.Contains(q)))
-                    .OrderByDescending(e => e.FechaRegistro)
-                    .Take(25)
+                    .Where(e => e.ObjetoRuta != null && e.ObjetoRuta.Origen.ToLower() == origenLimpio.ToLower());
+
+                if (!string.IsNullOrWhiteSpace(oficinaEfectiva))
+                {
+                    string ofLower = oficinaEfectiva.ToLower();
+                    query = query.Where(e => e.ObjetoRuta != null && e.ObjetoRuta.Destino.ToLower() == ofLower);
+                }
+
+                resultados = await query
+                    .OrderByDescending(e => e.Estado == "En oficina")
+                    .ThenByDescending(e => e.FechaRegistro)
+                    .Take(30)
                     .ToListAsync();
             }
 
+            if (!string.IsNullOrWhiteSpace(origenLimpio) && resultados.Any())
+            {
+                resultados = resultados
+                    .Where(e => e.ObjetoRuta != null &&
+                                string.Equals(e.ObjetoRuta.Origen?.Trim(), origenLimpio, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            }
+
             if (!resultados.Any())
-                return Json(new { ok = false, mensaje = $"No se encontraron encomiendas para '{q}'." });
+            {
+                string msgNoEncontrado = !string.IsNullOrWhiteSpace(origenLimpio)
+                    ? (!string.IsNullOrWhiteSpace(q)
+                        ? $"No se encontraron encomiendas para '{q}' provenientes de '{origenLimpio}'."
+                        : $"No se encontraron encomiendas provenientes de '{origenLimpio}'.")
+                    : $"No se encontraron encomiendas para '{q}'.";
+                return Json(new { ok = false, mensaje = msgNoEncontrado });
+            }
 
             var items = resultados.Select(enc =>
             {
@@ -811,7 +850,7 @@ namespace SistemaChotaExpress.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> RegistrarLlegadaOficina(string codigo, string oficina)
+        public async Task<IActionResult> RegistrarLlegadaOficina(string codigo, string oficina, string? origenEsperado = null)
         {
             if (string.IsNullOrWhiteSpace(codigo))
                 return Json(new { ok = false, motivo = "CODIGO_VACIO", mensaje = "Escanee o ingrese el código de barras de la boleta." });
@@ -840,6 +879,20 @@ namespace SistemaChotaExpress.Controllers
                     motivo = "DESTINO_INCORRECTO",
                     esDestinoFinal = false,
                     mensaje = $"ORIGEN / DESTINO INCORRECTO DE ENCOMIENDA: El paquete {enc.CodigoSeguimiento} (Ruta: {enc.ObjetoRuta?.Origen ?? "-"} → {enc.ObjetoRuta?.Destino ?? "-"}) NO corresponde a la oficina '{oficinaLimpia}'.",
+                    encomienda = MapearEncomiendaJson(enc)
+                });
+            }
+
+            if (!string.IsNullOrWhiteSpace(origenEsperado) &&
+                !string.IsNullOrWhiteSpace(enc.ObjetoRuta?.Origen) &&
+                !string.Equals(enc.ObjetoRuta.Origen.Trim(), origenEsperado.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return Json(new
+                {
+                    ok = false,
+                    motivo = "ORIGEN_INCORRECTO",
+                    esDestinoFinal = false,
+                    mensaje = $"ORIGEN INCORRECTO DE ENCOMIENDA: El paquete {enc.CodigoSeguimiento} viene de '{enc.ObjetoRuta.Origen}', NO de '{origenEsperado.Trim()}'.",
                     encomienda = MapearEncomiendaJson(enc)
                 });
             }
