@@ -907,7 +907,7 @@ namespace SistemaChotaExpress.Controllers
             {
                 ok = true,
                 esDestinoFinal = true,
-                mensaje = $"Destino correcto: {enc.CodigoSeguimiento} ({(enc.CantidadPaquetes < 1 ? 1 : enc.CantidadPaquetes)} paq.) recibido en oficina {oficinaLimpia}. Listo para entrega.",
+                mensaje = $"Registrado automáticamente: {enc.CodigoSeguimiento} (Viene de {enc.ObjetoRuta?.Origen ?? "-"} → {oficinaLimpia}, {(enc.CantidadPaquetes < 1 ? 1 : enc.CantidadPaquetes)} paq.). Listo para entrega.",
                 encomienda = MapearEncomiendaJson(enc)
             });
         }

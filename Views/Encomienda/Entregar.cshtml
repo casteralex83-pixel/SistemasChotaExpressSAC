@@ -171,37 +171,26 @@
                     </div>
 
                     <div class="mb-3">
-                        <label for="cboOrigenRecepcion" class="form-label text-muted small fw-bold">
-                            2. ¿De dónde viene el paquete? (Oficina de origen — opcional)
-                        </label>
-                        <select id="cboOrigenRecepcion" class="form-select bg-secondary border-0 text-white fw-semibold">
-                            <option value="">-- Cualquier oficina de origen --</option>
-                            @foreach (var lugar in lugares)
-                            {
-                                if (oficinaBloqueada && string.Equals(lugar, agenciaUsuario, StringComparison.OrdinalIgnoreCase)) { continue; }
-                                <option value="@lugar">@lugar</option>
-                            }
-                        </select>
-                        <small class="text-muted d-block mt-1">Si eliges un origen (ej. Chota), el sistema alertará en rojo si el paquete vino de otra ciudad.</small>
-                    </div>
-
-                    <div class="mb-3">
-                        <label for="txtCodigoOficina" class="form-label text-warning small fw-bold">
-                            3. Escanear Código de Barras del Paquete / Boleta
+                        <label for="txtCodigoOficina" class="form-label text-warning small fw-bold d-flex align-items-center justify-content-between">
+                            <span>2. Escanear Código de Barras del Ticket / Boleta</span>
+                            <span class="badge bg-success"><i class="fa-solid fa-bolt me-1"></i>Registro Automático</span>
                         </label>
                         <div class="input-group input-group-lg">
                             <span class="input-group-text bg-secondary border-0 text-info">
                                 <i class="fa-solid fa-barcode"></i>
                             </span>
                             <input type="text" id="txtCodigoOficina" class="form-control bg-secondary border-0 text-white barcode-input"
-                                   placeholder="Escanee la boleta del paquete..." autocomplete="off">
-                            <button type="button" class="btn btn-outline-info" onclick="abrirCamara('codigoOficina')" title="Escanear boleta con cámara">
+                                   placeholder="Escanee el ticket y se registrará solo..." autocomplete="off">
+                            <button type="button" class="btn btn-outline-info" onclick="abrirCamara('codigoOficina')" title="Escanear ticket con cámara">
                                 <i class="fa-solid fa-camera"></i>
                             </button>
                             <button type="button" class="btn btn-info fw-bold text-dark" onclick="registrarEnOficina()">
                                 Registrar
                             </button>
                         </div>
+                        <small class="text-muted d-block mt-1">
+                            Al escanear el código del ticket (lector USB o cámara), el sistema detecta automáticamente <strong>de dónde viene (Origen)</strong> y registra la llegada sin presionar botones.
+                        </small>
                     </div>
 
                     <div id="alertaResultadoOficina" class="d-none"></div>
@@ -224,15 +213,15 @@
                                     <th>Boleta</th>
                                     <th>Destinatario</th>
                                     <th>Paq.</th>
-                                    <th>Oficina Actual</th>
-                                    <th>Destino</th>
+                                    <th>Viene de (Origen)</th>
+                                    <th>Oficina Destino</th>
                                     <th>Hora</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @if (!recepcionesRecientes.Any())
                                 {
-                                    <tr id="filaSinRecepciones"><td colspan="7" class="text-center text-muted py-4">Escanee la boleta de un paquete para marcar su llegada a oficina.</td></tr>
+                                    <tr id="filaSinRecepciones"><td colspan="7" class="text-center text-muted py-4">Escanee el ticket de un paquete para registrar su llegada automáticamente.</td></tr>
                                 }
                                 else
                                 {
@@ -243,8 +232,8 @@
                                             <td class="font-monospace small">@item.NumeroComprobante</td>
                                             <td>@item.NombreDestinatario</td>
                                             <td>@(item.CantidadPaquetes < 1 ? 1 : item.CantidadPaquetes)</td>
-                                            <td><span class="badge bg-primary">@item.OficinaActual</span></td>
-                                            <td>@(item.ObjetoRuta?.Destino ?? "-")</td>
+                                            <td><span class="badge bg-info text-dark">@(item.ObjetoRuta?.Origen ?? "-")</span></td>
+                                            <td><span class="badge bg-primary">@(item.OficinaActual ?? item.ObjetoRuta?.Destino ?? "-")</span></td>
                                             <td><small class="text-muted">@item.FechaLlegadaOficina?.ToString("dd/MM HH:mm")</small></td>
                                         </tr>
                                     }
@@ -700,7 +689,12 @@
                 </div>`;
         }
 
+        let validandoDni = false;
+
         async function confirmarEntregaPorDni() {
+            if (validandoDni) return;
+            if (autoTimerDni) { clearTimeout(autoTimerDni); autoTimerDni = null; }
+
             if (!paqueteActual) {
                 mostrarAlertaEntrega(false, 'Primero busque y seleccione la encomienda del cliente.');
                 return;
@@ -715,6 +709,7 @@
                 return;
             }
 
+            validandoDni = true;
             const formData = new URLSearchParams();
             formData.append('codigo', paqueteActual.codigoSeguimiento);
             formData.append('dniEscaneado', dniEscaneado);
@@ -756,6 +751,8 @@
                 buscarEncomiendasCliente();
             } catch (err) {
                 mostrarAlertaEntrega(false, 'Error de red al validar la entrega.');
+            } finally {
+                validandoDni = false;
             }
         }
 
@@ -785,9 +782,18 @@
             tbody.prepend(tr);
         }
 
+        let registrandoOficina = false;
+        let autoTimerOficina = null;
+        let autoTimerDni = null;
+        let autoTimerBuscar = null;
+        let ultimoCodigoCamara = '';
+        let ultimoTiempoCamara = 0;
+
         async function registrarEnOficina() {
+            if (registrandoOficina) return;
+            if (autoTimerOficina) { clearTimeout(autoTimerOficina); autoTimerOficina = null; }
+
             const oficina = (document.getElementById('cboOficinaRecepcion')?.value || '').trim();
-            const origenEsperado = (document.getElementById('cboOrigenRecepcion')?.value || '').trim();
             const codigo = document.getElementById('txtCodigoOficina').value.trim();
 
             if (!oficina) {
@@ -796,17 +802,15 @@
                 return;
             }
             if (!codigo) {
-                mostrarAlertaOficina(false, 'Escanee el código de barras de la boleta.');
+                mostrarAlertaOficina(false, 'Escanee el código de barras del ticket.');
                 document.getElementById('txtCodigoOficina').focus();
                 return;
             }
 
+            registrandoOficina = true;
             const formData = new URLSearchParams();
             formData.append('codigo', codigo);
             formData.append('oficina', oficina);
-            if (origenEsperado) {
-                formData.append('origenEsperado', origenEsperado);
-            }
             formData.append('__RequestVerificationToken', getToken());
 
             try {
@@ -831,6 +835,8 @@
                 document.getElementById('txtCodigoOficina').focus();
             } catch (err) {
                 mostrarAlertaOficina(false, 'Error de red al registrar llegada a oficina.');
+            } finally {
+                registrandoOficina = false;
             }
         }
 
@@ -853,8 +859,8 @@
                 <td class="font-monospace small">${enc.numeroComprobante}</td>
                 <td>${enc.nombreDestinatario}</td>
                 <td>${enc.cantidadPaquetes}</td>
-                <td><span class="badge bg-primary">${enc.oficinaActual}</span></td>
-                <td>${enc.destino || '-'}</td>
+                <td><span class="badge bg-info text-dark">${enc.origen || '-'}</span></td>
+                <td><span class="badge bg-primary">${enc.oficinaActual || enc.destino || '-'}</span></td>
                 <td><small class="text-muted">${enc.fechaLlegadaOficina || 'Ahora'}</small></td>`;
             tbody.prepend(tr);
 
@@ -877,6 +883,15 @@
         function aplicarResultadoEscaneo(texto) {
             const valor = (texto || '').trim();
             if (!valor) return;
+            const ahora = Date.now();
+            if (destinoCamara === 'codigoOficina') {
+                if (valor === ultimoCodigoCamara && (ahora - ultimoTiempoCamara) < 2500) return;
+                ultimoCodigoCamara = valor;
+                ultimoTiempoCamara = ahora;
+                document.getElementById('txtCodigoOficina').value = valor;
+                registrarEnOficina();
+                return;
+            }
             cerrarCamara();
             if (destinoCamara === 'buscarEntrega') {
                 document.getElementById('txtBuscarCliente').value = valor;
@@ -884,9 +899,6 @@
             } else if (destinoCamara === 'dniEntrega') {
                 document.getElementById('txtDniEscaneado').value = valor;
                 confirmarEntregaPorDni();
-            } else if (destinoCamara === 'codigoOficina') {
-                document.getElementById('txtCodigoOficina').value = valor;
-                registrarEnOficina();
             }
         }
 
@@ -1116,22 +1128,49 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
-            document.getElementById('txtBuscarCliente').addEventListener('keydown', (e) => {
+            const txtBuscar = document.getElementById('txtBuscarCliente');
+            const txtDni = document.getElementById('txtDniEscaneado');
+            const txtOficina = document.getElementById('txtCodigoOficina');
+
+            txtBuscar.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') { e.preventDefault(); buscarEncomiendasCliente(); }
             });
-            document.getElementById('txtDniEscaneado').addEventListener('keydown', (e) => {
+            txtBuscar.addEventListener('input', () => {
+                if (autoTimerBuscar) clearTimeout(autoTimerBuscar);
+                const val = txtBuscar.value.trim();
+                if (/^(ECE|ENC|B\d{3}|F\d{3}|E\d{3})-/i.test(val) && val.length >= 8) {
+                    autoTimerBuscar = setTimeout(() => buscarEncomiendasCliente(), 260);
+                }
+            });
+
+            txtDni.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') { e.preventDefault(); confirmarEntregaPorDni(); }
             });
-            document.getElementById('txtCodigoOficina').addEventListener('keydown', (e) => {
+            txtDni.addEventListener('input', () => {
+                if (autoTimerDni) clearTimeout(autoTimerDni);
+                const val = txtDni.value.trim();
+                if (!txtDni.disabled && (val.length === 8 && /^\d{8}$/.test(val) || val.length >= 16)) {
+                    autoTimerDni = setTimeout(() => confirmarEntregaPorDni(), 260);
+                }
+            });
+
+            txtOficina.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') { e.preventDefault(); registrarEnOficina(); }
+            });
+            txtOficina.addEventListener('input', () => {
+                if (autoTimerOficina) clearTimeout(autoTimerOficina);
+                const val = txtOficina.value.trim();
+                if (val.length >= 7 && /^(ECE|ENC|B\d{3}|F\d{3}|E\d{3}|[A-Z0-9]{2,}-\d+)/i.test(val)) {
+                    autoTimerOficina = setTimeout(() => registrarEnOficina(), 260);
+                }
             });
 
             if (modoActual === 'oficina') {
-                document.getElementById('txtCodigoOficina').focus();
-            } else if (document.getElementById('txtBuscarCliente').value.trim()) {
+                txtOficina.focus();
+            } else if (txtBuscar.value.trim()) {
                 buscarEncomiendasCliente();
             } else {
-                document.getElementById('txtBuscarCliente').focus();
+                txtBuscar.focus();
             }
         });
     </script>
