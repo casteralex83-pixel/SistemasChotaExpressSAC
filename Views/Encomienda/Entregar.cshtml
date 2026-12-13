@@ -227,7 +227,7 @@
                                 {
                                     foreach (var item in recepcionesRecientes)
                                     {
-                                        <tr>
+                                        <tr data-codigo="@item.CodigoSeguimiento.ToUpperInvariant()" data-boleta="@item.NumeroComprobante.ToUpperInvariant()">
                                             <td><span class="badge bg-warning text-dark fw-bold">@item.CodigoSeguimiento</span></td>
                                             <td class="font-monospace small">@item.NumeroComprobante</td>
                                             <td>@item.NombreDestinatario</td>
@@ -807,6 +807,8 @@
         }
 
         const colaRecepcion = [];
+        const codigosEnProceso = new Set();
+        const codigosYaRegistrados = new Set();
         let enviosOficinaActivos = 0;
         const MAX_ENVIOS_CONCURRENTES = 3;
         let autoTimerOficina = null;
@@ -816,6 +818,30 @@
         let ultimoTiempoCamara = 0;
         let ultimaTeclaOficina = 0;
         let teclasRapidasOficina = 0;
+
+        function normalizarCodigoTicket(c) {
+            return (c || '').trim().replace(/^\*+|\*+$/g, '').toUpperCase();
+        }
+
+        function inicializarCodigosRegistrados() {
+            document.querySelectorAll('#tablaRecepcionOficina tbody tr[data-codigo]').forEach(tr => {
+                const c = normalizarCodigoTicket(tr.getAttribute('data-codigo'));
+                const b = normalizarCodigoTicket(tr.getAttribute('data-boleta'));
+                if (c) codigosYaRegistrados.add(c);
+                if (b) codigosYaRegistrados.add(b);
+            });
+        }
+
+        function resaltarFilaExistente(codigoNorm) {
+            const filas = document.querySelectorAll('#tablaRecepcionOficina tbody tr[data-codigo]');
+            for (const tr of filas) {
+                if (tr.getAttribute('data-codigo') === codigoNorm || tr.getAttribute('data-boleta') === codigoNorm) {
+                    tr.classList.add('table-warning');
+                    setTimeout(() => tr.classList.remove('table-warning'), 1500);
+                    break;
+                }
+            }
+        }
 
         function actualizarContadorCola() {
             const tbody = document.querySelector('#tablaRecepcionOficina tbody');
@@ -848,6 +874,12 @@
         }
 
         function actualizarFilaRecepcionOk(tr, enc) {
+            const cNorm = normalizarCodigoTicket(enc.codigoSeguimiento);
+            const bNorm = normalizarCodigoTicket(enc.numeroComprobante);
+            if (cNorm) codigosYaRegistrados.add(cNorm);
+            if (bNorm) codigosYaRegistrados.add(bNorm);
+            tr.setAttribute('data-codigo', cNorm);
+            tr.setAttribute('data-boleta', bNorm);
             tr.className = 'table-success';
             tr.innerHTML = `
                 <td><span class="badge bg-warning text-dark fw-bold">${enc.codigoSeguimiento}</span></td>
@@ -883,12 +915,25 @@
                 return;
             }
 
+            const codigoNorm = normalizarCodigoTicket(codigo);
             input.value = '';
             input.focus();
+
+            if (codigosEnProceso.has(codigoNorm)) {
+                return;
+            }
+            if (codigosYaRegistrados.has(codigoNorm)) {
+                reproducirTono(false);
+                mostrarAlertaOficina('aviso', `YA REGISTRADO: El paquete ${codigoNorm} ya fue escaneado y registrado en esta oficina. Solo se registra una vez.`);
+                resaltarFilaExistente(codigoNorm);
+                return;
+            }
+
+            codigosEnProceso.add(codigoNorm);
             reproducirTono('pip');
 
             const rowEl = crearFilaPendienteRecepcion(codigo);
-            colaRecepcion.push({ codigo, oficina, rowEl });
+            colaRecepcion.push({ codigo, codigoNorm, oficina, rowEl });
             actualizarContadorCola();
             procesarColaRecepcion();
         }
@@ -922,6 +967,19 @@
 
                 if (!data.ok) {
                     reproducirTono(false);
+                    if (data.motivo === 'YA_REGISTRADO_OFICINA') {
+                        codigosYaRegistrados.add(tarea.codigoNorm);
+                        if (data.encomienda) {
+                            const cNorm = normalizarCodigoTicket(data.encomienda.codigoSeguimiento);
+                            const bNorm = normalizarCodigoTicket(data.encomienda.numeroComprobante);
+                            if (cNorm) codigosYaRegistrados.add(cNorm);
+                            if (bNorm) codigosYaRegistrados.add(bNorm);
+                        }
+                        tarea.rowEl.remove();
+                        mostrarAlertaOficina('aviso', data.mensaje);
+                        resaltarFilaExistente(tarea.codigoNorm);
+                        return;
+                    }
                     mostrarAlertaOficina(false, data.mensaje);
                     actualizarFilaRecepcionError(tarea.rowEl, tarea.codigo, data.mensaje);
                     return;
@@ -935,14 +993,21 @@
                 mostrarAlertaOficina(false, `Error de red al registrar ${tarea.codigo}.`);
                 actualizarFilaRecepcionError(tarea.rowEl, tarea.codigo, 'Error de red al guardar.');
             } finally {
+                codigosEnProceso.delete(tarea.codigoNorm);
                 enviosOficinaActivos--;
                 actualizarContadorCola();
                 procesarColaRecepcion();
             }
         }
 
-        function mostrarAlertaOficina(esExito, msg) {
+        function mostrarAlertaOficina(estado, msg) {
             const div = document.getElementById('alertaResultadoOficina');
+            if (estado === 'aviso') {
+                div.className = 'alert alert-warning border-0 fw-bold mb-0';
+                div.innerHTML = `<i class="fa-solid fa-circle-exclamation me-2"></i>${msg}`;
+                return;
+            }
+            const esExito = estado === true;
             div.className = esExito
                 ? 'alert alert-success border-0 fw-bold mb-0'
                 : 'alert alert-danger border-0 fw-bold mb-0';
@@ -1267,6 +1332,7 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
+            inicializarCodigosRegistrados();
             const txtBuscar = document.getElementById('txtBuscarCliente');
             const txtDni = document.getElementById('txtDniEscaneado');
             const txtOficina = document.getElementById('txtCodigoOficina');

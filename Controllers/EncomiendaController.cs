@@ -892,6 +892,21 @@ namespace SistemaChotaExpress.Controllers
                 });
             }
 
+            if (enc.Estado == "En oficina")
+            {
+                string fechaReg = enc.FechaLlegadaOficina.HasValue
+                    ? $" el {enc.FechaLlegadaOficina.Value:dd/MM/yyyy HH:mm}"
+                    : "";
+                return Json(new
+                {
+                    ok = false,
+                    motivo = "YA_REGISTRADO_OFICINA",
+                    esDestinoFinal = true,
+                    mensaje = $"YA REGISTRADO: El paquete {enc.CodigoSeguimiento} ya fue registrado en oficina {enc.OficinaActual ?? oficinaLimpia}{fechaReg}. Solo se registra una vez.",
+                    encomienda = MapearEncomiendaJson(enc)
+                });
+            }
+
             if (!string.IsNullOrWhiteSpace(origenEsperado) &&
                 !string.IsNullOrWhiteSpace(enc.ObjetoRuta?.Origen) &&
                 !string.Equals(enc.ObjetoRuta.Origen.Trim(), origenEsperado.Trim(), StringComparison.OrdinalIgnoreCase))
