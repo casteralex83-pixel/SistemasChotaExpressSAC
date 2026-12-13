@@ -205,17 +205,28 @@
                         </div>
                         <div class="col-md-3">
                             <label for="origenRutaSelect" class="form-label text-warning small fw-bold"><i class="fa-solid fa-location-dot me-1"></i> Origen</label>
-                            <select name="origenRuta" id="origenRutaSelect" aria-label="Origen de la encomienda" class="form-select bg-secondary border-0 text-white" required>
-                                <option value="">-- Seleccionar Origen --</option>
-                                @if (ViewBag.Lugares != null)
-                                {
-                                    foreach (string l in (List<string>)ViewBag.Lugares)
+                            @if (!string.IsNullOrWhiteSpace(ViewBag.OrigenFijo as string))
+                            {
+                                <div class="input-group">
+                                    <span class="input-group-text bg-warning border-0 text-dark"><i class="fa-solid fa-lock"></i></span>
+                                    <input type="text" class="form-control bg-secondary border-0 text-white fw-bold" value="@ViewBag.OrigenFijo" readonly disabled>
+                                    <input type="hidden" name="origenRuta" value="@ViewBag.OrigenFijo">
+                                </div>
+                            }
+                            else
+                            {
+                                <select name="origenRuta" id="origenRutaSelect" aria-label="Origen de la encomienda" class="form-select bg-secondary border-0 text-white" required>
+                                    <option value="">-- Seleccionar Origen --</option>
+                                    @if (ViewBag.Lugares != null)
                                     {
-                                        var isSel = (Model.ObjetoRuta?.Origen == l);
-                                        <option value="@l" selected="@isSel">@l</option>
+                                        foreach (string l in (List<string>)ViewBag.Lugares)
+                                        {
+                                            var isSel = (Model.ObjetoRuta?.Origen == l);
+                                            <option value="@l" selected="@isSel">@l</option>
+                                        }
                                     }
-                                }
-                            </select>
+                                </select>
+                            }
                         </div>
                         <div class="col-md-3">
                             <label for="destinoRutaSelect" class="form-label text-warning small fw-bold"><i class="fa-solid fa-map-pin me-1"></i> Destino</label>
@@ -223,8 +234,10 @@
                                 <option value="">-- Seleccionar Destino --</option>
                                 @if (ViewBag.Lugares != null)
                                 {
+                                    string origenFijoEdit = ViewBag.OrigenFijo as string ?? "";
                                     foreach (string l in (List<string>)ViewBag.Lugares)
                                     {
+                                        if (!string.IsNullOrWhiteSpace(origenFijoEdit) && string.Equals(l, origenFijoEdit, StringComparison.OrdinalIgnoreCase)) { continue; }
                                         var isSel = (Model.ObjetoRuta?.Destino == l);
                                         <option value="@l" selected="@isSel">@l</option>
                                     }

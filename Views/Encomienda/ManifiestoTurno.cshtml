@@ -4,6 +4,7 @@
     var viaje = ViewBag.Viaje as SistemaChotaExpress.Models.Viaje;
     var fechaFiltro = (DateTime)(ViewBag.FechaFiltro ?? DateTime.Today);
     var horaFiltro = (string)(ViewBag.HoraFiltro ?? "08:00");
+    var origenFijo = ViewBag.OrigenFijo as string ?? "";
     var origenFiltro = (string)(ViewBag.OrigenFiltro ?? (viaje?.ObjetoRuta?.Origen ?? "Chota"));
     var destinoFiltro = (string)(ViewBag.DestinoFiltro ?? (viaje?.ObjetoRuta?.Destino ?? "Cajamarca"));
     var lugares = (List<string>)(ViewBag.Lugares ?? new List<string>());
@@ -446,13 +447,24 @@
                 <label for="selOrigenManifiesto" class="form-label text-warning small fw-bold mb-1">
                     <i class="fa-solid fa-location-dot me-1"></i> Origen:
                 </label>
-                <select id="selOrigenManifiesto" name="origen" aria-label="Origen de encomienda"
-                        class="form-select form-select-sm bg-dark text-white border-secondary" onchange="this.form.submit()">
-                    @foreach (var l in lugares)
-                    {
-                        <option value="@l" selected="@(l.Equals(origenFiltro, StringComparison.OrdinalIgnoreCase))">@l</option>
-                    }
-                </select>
+                @if (!string.IsNullOrWhiteSpace(origenFijo))
+                {
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-warning border-0 text-dark"><i class="fa-solid fa-lock"></i></span>
+                        <input type="text" class="form-control bg-dark text-white border-secondary fw-bold" value="@origenFijo" readonly disabled>
+                        <input type="hidden" name="origen" value="@origenFijo">
+                    </div>
+                }
+                else
+                {
+                    <select id="selOrigenManifiesto" name="origen" aria-label="Origen de encomienda"
+                            class="form-select form-select-sm bg-dark text-white border-secondary" onchange="this.form.submit()">
+                        @foreach (var l in lugares)
+                        {
+                            <option value="@l" selected="@(l.Equals(origenFiltro, StringComparison.OrdinalIgnoreCase))">@l</option>
+                        }
+                    </select>
+                }
             </div>
             <div class="col-md-3">
                 <label for="selDestinoManifiesto" class="form-label text-warning small fw-bold mb-1">
@@ -462,6 +474,7 @@
                         class="form-select form-select-sm bg-dark text-white border-secondary" onchange="this.form.submit()">
                     @foreach (var l in lugares)
                     {
+                        if (!string.IsNullOrWhiteSpace(origenFijo) && l.Equals(origenFijo, StringComparison.OrdinalIgnoreCase)) { continue; }
                         <option value="@l" selected="@(l.Equals(destinoFiltro, StringComparison.OrdinalIgnoreCase))">@l</option>
                     }
                 </select>

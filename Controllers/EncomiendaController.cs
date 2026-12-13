@@ -43,12 +43,13 @@ namespace SistemaChotaExpress.Controllers
                     if (usuarioActual != null)
                     {
                         var agencia = usuarioActual.AgenciaAsignada;
+                        ViewBag.AgenciaUsuario = agencia;
                         query = string.IsNullOrWhiteSpace(agencia)
                             ? query.Where(e => e.Id_Usuario == usuarioActual.Id_Usuario)
                             : query.Where(e =>
                                 e.Id_Usuario == usuarioActual.Id_Usuario ||
                                 e.OficinaActual == agencia ||
-                                (e.ObjetoRuta != null && e.ObjetoRuta.Destino == agencia));
+                                (e.ObjetoRuta != null && (e.ObjetoRuta.Origen == agencia || e.ObjetoRuta.Destino == agencia)));
                     }
                 }
 
@@ -327,6 +328,8 @@ namespace SistemaChotaExpress.Controllers
                 {
                     ViewBag.Conductores = new List<string>();
                 }
+                var agenciaFijaEditar = await ObtenerAgenciaFijaUsuarioAsync();
+                ViewBag.OrigenFijo = agenciaFijaEditar;
                 var rutas = await _context.Rutas
                     .Where(r => r.Origen.ToLower() != r.Destino.ToLower())
                     .OrderBy(r => r.Origen).ToListAsync();
@@ -359,6 +362,13 @@ namespace SistemaChotaExpress.Controllers
                     TempData["Error"] = "Solo se pueden editar encomiendas en estado 'Registrado'.";
                     return RedirectToAction("Detalle", new { id });
                 }
+
+                var agenciaFijaEditarPost = await ObtenerAgenciaFijaUsuarioAsync();
+                if (!string.IsNullOrWhiteSpace(agenciaFijaEditarPost))
+                {
+                    origenRuta = agenciaFijaEditarPost;
+                }
+                ViewBag.OrigenFijo = agenciaFijaEditarPost;
 
                 if (!string.IsNullOrWhiteSpace(origenRuta) && !string.IsNullOrWhiteSpace(destinoRuta) && !origenRuta.Equals(destinoRuta, StringComparison.OrdinalIgnoreCase))
                 {
@@ -409,7 +419,6 @@ namespace SistemaChotaExpress.Controllers
                 enc.PesoKg               = modelo.PesoKg;
                 enc.CantidadPaquetes     = modelo.CantidadPaquetes < 1 ? 1 : modelo.CantidadPaquetes;
                 enc.PrecioEnvio          = modelo.PrecioEnvio;
-                enc.Id_Ruta              = modelo.Id_Ruta;
                 enc.TurnoSalida          = modelo.TurnoSalida;
                 enc.NombreConductor      = modelo.NombreConductor;
                 enc.Observaciones        = modelo.Observaciones;
@@ -1086,13 +1095,27 @@ namespace SistemaChotaExpress.Controllers
         {
             try
             {
-                ViewBag.Lugares = GeneradorViajesService.LugaresOficiales.OrderBy(l => l).ToList();
+                var lugaresOrdenados = GeneradorViajesService.LugaresOficiales.OrderBy(l => l).ToList();
+                ViewBag.Lugares = lugaresOrdenados;
+
+                string? agenciaFijaManifiesto = await ObtenerAgenciaFijaUsuarioAsync();
+                ViewBag.OrigenFijo = agenciaFijaManifiesto;
 
                 Viaje? viaje = null;
                 DateTime fechaFiltro = (fecha ?? DateTime.Today).Date;
                 string horaFiltro = string.IsNullOrWhiteSpace(hora) ? "08:00" : hora.Trim();
-                string origenFiltro = string.IsNullOrWhiteSpace(origen) ? "Chota" : origen.Trim();
-                string destinoFiltro = string.IsNullOrWhiteSpace(destino) ? "Cajamarca" : destino.Trim();
+                string origenFiltro = !string.IsNullOrWhiteSpace(agenciaFijaManifiesto)
+                    ? agenciaFijaManifiesto
+                    : (string.IsNullOrWhiteSpace(origen) ? "Chota" : origen.Trim());
+
+                string destinoDefault = origenFiltro.Equals("Cajamarca", StringComparison.OrdinalIgnoreCase)
+                    ? "Chota"
+                    : "Cajamarca";
+                string destinoFiltro = string.IsNullOrWhiteSpace(destino) ? destinoDefault : destino.Trim();
+                if (destinoFiltro.Equals(origenFiltro, StringComparison.OrdinalIgnoreCase))
+                {
+                    destinoFiltro = lugaresOrdenados.FirstOrDefault(l => !l.Equals(origenFiltro, StringComparison.OrdinalIgnoreCase)) ?? destinoDefault;
+                }
 
                 if (viajeId.HasValue && viajeId.Value > 0)
                 {
