@@ -448,6 +448,7 @@
         let timerEscaneo = null;
         let escaneandoFrame = false;
 
+        const FORMATOS_TICKET = ['Code128', 'Code39', 'QRCode', 'EAN13', 'ITF'];
         const FORMATOS_ESCANER = [
             'PDF417',
             'MicroPDF417',
@@ -461,24 +462,47 @@
             'DataMatrix'
         ];
 
+        let audioCtx = null;
+        let detectorNativoTicket = null;
+        if (typeof window.BarcodeDetector !== 'undefined') {
+            try {
+                detectorNativoTicket = new window.BarcodeDetector({
+                    formats: ['code_128', 'code_39', 'qr_code', 'ean_13', 'itf']
+                });
+            } catch { detectorNativoTicket = null; }
+        }
+
         function getToken() {
             const el = document.querySelector('#antiForgeryForm input[name="__RequestVerificationToken"]');
             return el ? el.value : '';
         }
 
-        function reproducirTono(esExito) {
+        function reproducirTono(tipo) {
             try {
-                const ctx = new (window.AudioContext || window.webkitAudioContext)();
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                if (tipo === 'pip') {
+                    osc.type = 'sine';
+                    osc.frequency.value = 1480;
+                    gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.065);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.065);
+                    return;
+                }
+                const esExito = tipo === true;
                 osc.type = esExito ? 'sine' : 'sawtooth';
-                osc.frequency.value = esExito ? 880 : 210;
-                gain.gain.setValueAtTime(0.16, ctx.currentTime);
-                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (esExito ? 0.18 : 0.5));
+                osc.frequency.value = esExito ? 1050 : 210;
+                gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + (esExito ? 0.11 : 0.42));
                 osc.connect(gain);
-                gain.connect(ctx.destination);
+                gain.connect(audioCtx.destination);
                 osc.start();
-                osc.stop(ctx.currentTime + (esExito ? 0.18 : 0.5));
+                osc.stop(audioCtx.currentTime + (esExito ? 0.11 : 0.42));
             } catch (e) { }
         }
 
@@ -782,19 +806,72 @@
             tbody.prepend(tr);
         }
 
-        let registrandoOficina = false;
+        const colaRecepcion = [];
+        let enviosOficinaActivos = 0;
+        const MAX_ENVIOS_CONCURRENTES = 3;
         let autoTimerOficina = null;
         let autoTimerDni = null;
         let autoTimerBuscar = null;
         let ultimoCodigoCamara = '';
         let ultimoTiempoCamara = 0;
+        let ultimaTeclaOficina = 0;
+        let teclasRapidasOficina = 0;
 
-        async function registrarEnOficina() {
-            if (registrandoOficina) return;
+        function actualizarContadorCola() {
+            const tbody = document.querySelector('#tablaRecepcionOficina tbody');
+            const contador = document.getElementById('contadorOficina');
+            if (!tbody || !contador) return;
+            const totalFilas = tbody.querySelectorAll('tr:not(#filaSinRecepciones)').length;
+            const pendientes = colaRecepcion.length + enviosOficinaActivos;
+            contador.textContent = pendientes > 0
+                ? `${totalFilas} registrados (${pendientes} guardando...)`
+                : `${totalFilas} registrados`;
+        }
+
+        function crearFilaPendienteRecepcion(codigo) {
+            const tbody = document.querySelector('#tablaRecepcionOficina tbody');
+            const vacia = document.getElementById('filaSinRecepciones');
+            if (vacia) vacia.remove();
+
+            const tr = document.createElement('tr');
+            tr.className = 'table-active';
+            tr.innerHTML = `
+                <td><span class="badge bg-warning text-dark fw-bold">${codigo}</span></td>
+                <td class="font-monospace small text-muted"><i class="fa-solid fa-spinner fa-spin me-1"></i>Guardando...</td>
+                <td class="text-muted small">Procesando escaneo rápido...</td>
+                <td>-</td>
+                <td>-</td>
+                <td>-</td>
+                <td><small class="text-muted">Ahora</small></td>`;
+            tbody.prepend(tr);
+            return tr;
+        }
+
+        function actualizarFilaRecepcionOk(tr, enc) {
+            tr.className = 'table-success';
+            tr.innerHTML = `
+                <td><span class="badge bg-warning text-dark fw-bold">${enc.codigoSeguimiento}</span></td>
+                <td class="font-monospace small">${enc.numeroComprobante}</td>
+                <td>${enc.nombreDestinatario}</td>
+                <td>${enc.cantidadPaquetes}</td>
+                <td><span class="badge bg-info text-dark">${enc.origen || '-'}</span></td>
+                <td><span class="badge bg-primary">${enc.oficinaActual || enc.destino || '-'}</span></td>
+                <td><small class="text-muted">${enc.fechaLlegadaOficina || 'Ahora'}</small></td>`;
+            setTimeout(() => { tr.className = ''; }, 900);
+        }
+
+        function actualizarFilaRecepcionError(tr, codigo, mensaje) {
+            tr.className = 'table-danger';
+            tr.innerHTML = `
+                <td><span class="badge bg-danger fw-bold">${codigo}</span></td>
+                <td colspan="6" class="small fw-bold text-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i>${mensaje}</td>`;
+        }
+
+        function encolarRecepcionRapida(codigoDirecto) {
             if (autoTimerOficina) { clearTimeout(autoTimerOficina); autoTimerOficina = null; }
-
+            const input = document.getElementById('txtCodigoOficina');
             const oficina = (document.getElementById('cboOficinaRecepcion')?.value || '').trim();
-            const codigo = document.getElementById('txtCodigoOficina').value.trim();
+            const codigo = (codigoDirecto !== undefined ? codigoDirecto : input.value).trim();
 
             if (!oficina) {
                 mostrarAlertaOficina(false, 'Seleccione primero la oficina donde se reciben los paquetes.');
@@ -802,15 +879,37 @@
                 return;
             }
             if (!codigo) {
-                mostrarAlertaOficina(false, 'Escanee el código de barras del ticket.');
-                document.getElementById('txtCodigoOficina').focus();
+                input.focus();
                 return;
             }
 
-            registrandoOficina = true;
+            input.value = '';
+            input.focus();
+            reproducirTono('pip');
+
+            const rowEl = crearFilaPendienteRecepcion(codigo);
+            colaRecepcion.push({ codigo, oficina, rowEl });
+            actualizarContadorCola();
+            procesarColaRecepcion();
+        }
+
+        function registrarEnOficina() {
+            encolarRecepcionRapida();
+        }
+
+        function procesarColaRecepcion() {
+            while (enviosOficinaActivos < MAX_ENVIOS_CONCURRENTES && colaRecepcion.length > 0) {
+                const tarea = colaRecepcion.shift();
+                enviosOficinaActivos++;
+                actualizarContadorCola();
+                enviarTareaRecepcion(tarea);
+            }
+        }
+
+        async function enviarTareaRecepcion(tarea) {
             const formData = new URLSearchParams();
-            formData.append('codigo', codigo);
-            formData.append('oficina', oficina);
+            formData.append('codigo', tarea.codigo);
+            formData.append('oficina', tarea.oficina);
             formData.append('__RequestVerificationToken', getToken());
 
             try {
@@ -824,19 +923,21 @@
                 if (!data.ok) {
                     reproducirTono(false);
                     mostrarAlertaOficina(false, data.mensaje);
-                    document.getElementById('txtCodigoOficina').select();
+                    actualizarFilaRecepcionError(tarea.rowEl, tarea.codigo, data.mensaje);
                     return;
                 }
 
                 reproducirTono(true);
                 mostrarAlertaOficina(true, data.mensaje);
-                agregarFilaRecepcion(data.encomienda);
-                document.getElementById('txtCodigoOficina').value = '';
-                document.getElementById('txtCodigoOficina').focus();
+                actualizarFilaRecepcionOk(tarea.rowEl, data.encomienda);
             } catch (err) {
-                mostrarAlertaOficina(false, 'Error de red al registrar llegada a oficina.');
+                reproducirTono(false);
+                mostrarAlertaOficina(false, `Error de red al registrar ${tarea.codigo}.`);
+                actualizarFilaRecepcionError(tarea.rowEl, tarea.codigo, 'Error de red al guardar.');
             } finally {
-                registrandoOficina = false;
+                enviosOficinaActivos--;
+                actualizarContadorCola();
+                procesarColaRecepcion();
             }
         }
 
@@ -885,11 +986,10 @@
             if (!valor) return;
             const ahora = Date.now();
             if (destinoCamara === 'codigoOficina') {
-                if (valor === ultimoCodigoCamara && (ahora - ultimoTiempoCamara) < 2500) return;
+                if (valor === ultimoCodigoCamara && (ahora - ultimoTiempoCamara) < 1100) return;
                 ultimoCodigoCamara = valor;
                 ultimoTiempoCamara = ahora;
-                document.getElementById('txtCodigoOficina').value = valor;
-                registrarEnOficina();
+                encolarRecepcionRapida(valor);
                 return;
             }
             cerrarCamara();
@@ -902,7 +1002,17 @@
             }
         }
 
-        function opcionesLectorWasm() {
+        function opcionesLectorWasm(esTicketRapido = false) {
+            if (esTicketRapido) {
+                return {
+                    tryHarder: false,
+                    tryRotate: false,
+                    tryInvert: false,
+                    tryDownscale: false,
+                    maxNumberOfSymbols: 1,
+                    formats: FORMATOS_TICKET
+                };
+            }
             return {
                 tryHarder: true,
                 tryRotate: true,
@@ -916,11 +1026,17 @@
         async function iniciarStreamCamara(deviceId) {
             const videoEl = document.getElementById('videoCamara');
             const estadoTxt = document.getElementById('estadoCamaraTxt');
-            estadoTxt.textContent = 'Escaneando en HD (PDF417 DNI / Code128 Boleta / QR)...';
+            const esModoTicketRapido = (destinoCamara === 'codigoOficina' || destinoCamara === 'buscarEntrega');
+            estadoTxt.textContent = esModoTicketRapido
+                ? 'Modo Escaneo Rápido POS activo — pase los tickets seguidos...'
+                : 'Escaneando DNI en HD (PDF417)...';
+
+            const idealW = esModoTicketRapido ? 1280 : 1920;
+            const idealH = esModoTicketRapido ? 720 : 1080;
 
             const videoConstraints = deviceId
-                ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
-                : { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } };
+                ? { deviceId: { exact: deviceId }, width: { ideal: idealW }, height: { ideal: idealH } }
+                : { facingMode: 'environment', width: { ideal: idealW }, height: { ideal: idealH } };
 
             try {
                 streamActivo = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
@@ -948,21 +1064,44 @@
 
             const canvas = document.createElement('canvas');
             const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            const intervaloMs = esModoTicketRapido ? 55 : 150;
 
             timerEscaneo = setInterval(async () => {
                 if (escaneandoFrame || !streamActivo || videoEl.readyState < 2 || !videoEl.videoWidth) return;
                 escaneandoFrame = true;
                 try {
-                    canvas.width = videoEl.videoWidth;
-                    canvas.height = videoEl.videoHeight;
-                    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-                    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    if (esModoTicketRapido && detectorNativoTicket) {
+                        const nativos = await detectorNativoTicket.detect(videoEl);
+                        if (nativos && nativos.length > 0 && nativos[0].rawValue) {
+                            const leidoNativo = String(nativos[0].rawValue).trim();
+                            if (leidoNativo) {
+                                estadoTxt.textContent = `Detectado al instante: ${leidoNativo}`;
+                                aplicarResultadoEscaneo(leidoNativo);
+                                return;
+                            }
+                        }
+                    }
 
-                    const results = await ZXingWASM.readBarcodes(imgData, opcionesLectorWasm());
+                    if (esModoTicketRapido) {
+                        const sx = Math.round(videoEl.videoWidth * 0.05);
+                        const sy = Math.round(videoEl.videoHeight * 0.20);
+                        const sw = Math.round(videoEl.videoWidth * 0.90);
+                        const sh = Math.round(videoEl.videoHeight * 0.60);
+                        canvas.width = Math.min(sw, 800);
+                        canvas.height = Math.round(canvas.width * (sh / sw));
+                        ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+                    } else {
+                        canvas.width = videoEl.videoWidth;
+                        canvas.height = videoEl.videoHeight;
+                        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+                    }
+
+                    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    const results = await ZXingWASM.readBarcodes(imgData, opcionesLectorWasm(esModoTicketRapido));
                     if (results && results.length > 0) {
                         const leido = extraerTextoResultado(results[0]);
                         if (leido) {
-                            estadoTxt.textContent = `Código detectado (${results[0].format})`;
+                            estadoTxt.textContent = `Detectado (${results[0].format}): ${leido}`;
                             aplicarResultadoEscaneo(leido);
                         }
                     }
@@ -970,7 +1109,7 @@
                 finally {
                     escaneandoFrame = false;
                 }
-            }, 160);
+            }, intervaloMs);
         }
 
         function mostrarErrorCamara(err) {
@@ -1155,13 +1294,30 @@
             });
 
             txtOficina.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') { e.preventDefault(); registrarEnOficina(); }
+                if (e.key === 'Enter' || e.key === 'Tab') {
+                    e.preventDefault();
+                    teclasRapidasOficina = 0;
+                    encolarRecepcionRapida();
+                }
             });
             txtOficina.addEventListener('input', () => {
+                const ahora = Date.now();
+                if (ahora - ultimaTeclaOficina < 65) {
+                    teclasRapidasOficina++;
+                } else {
+                    teclasRapidasOficina = 0;
+                }
+                ultimaTeclaOficina = ahora;
+
                 if (autoTimerOficina) clearTimeout(autoTimerOficina);
                 const val = txtOficina.value.trim();
-                if (val.length >= 7 && /^(ECE|ENC|B\d{3}|F\d{3}|E\d{3}|[A-Z0-9]{2,}-\d+)/i.test(val)) {
-                    autoTimerOficina = setTimeout(() => registrarEnOficina(), 260);
+                const esPatronCodigo = val.length >= 7 && /^(ECE|ENC|B\d{3}|F\d{3}|E\d{3}|TCK\d+|[A-Z0-9]{2,}-\d+)/i.test(val);
+                if (esPatronCodigo || (teclasRapidasOficina >= 4 && val.length >= 6)) {
+                    const espera = teclasRapidasOficina >= 4 ? 85 : 150;
+                    autoTimerOficina = setTimeout(() => {
+                        teclasRapidasOficina = 0;
+                        encolarRecepcionRapida();
+                    }, espera);
                 }
             });
 

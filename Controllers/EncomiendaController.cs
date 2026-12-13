@@ -999,27 +999,20 @@ namespace SistemaChotaExpress.Controllers
             if (string.IsNullOrWhiteSpace(c))
                 return null;
 
-            var enc = await _context.Encomiendas
-                .Include(e => e.ObjetoRuta)
-                .Include(e => e.UsuarioRegistro)
-                .FirstOrDefaultAsync(e => e.CodigoSeguimiento.ToUpper() == c);
-
-            if (enc != null)
-                return enc;
-
             var matchComprobante = Regex.Match(c, @"^(B001|F001|TCK1)-(\d+)$");
             if (matchComprobante.Success && int.TryParse(matchComprobante.Groups[2].Value, out int idComprobante))
             {
                 var candidato = await _context.Encomiendas
                     .Include(e => e.ObjetoRuta)
-                    .Include(e => e.UsuarioRegistro)
                     .FirstOrDefaultAsync(e => e.Id_Encomienda == idComprobante);
 
                 if (candidato != null && candidato.NumeroComprobante.Equals(c, StringComparison.OrdinalIgnoreCase))
                     return candidato;
             }
 
-            return null;
+            return await _context.Encomiendas
+                .Include(e => e.ObjetoRuta)
+                .FirstOrDefaultAsync(e => e.CodigoSeguimiento.ToUpper() == c);
         }
 
         private static object MapearEncomiendaJson(Encomienda enc)
