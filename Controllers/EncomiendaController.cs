@@ -773,7 +773,7 @@ namespace SistemaChotaExpress.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> EntregarConDni(string codigo, string dniEscaneado, string? oficinaEntrega = null)
+        public async Task<IActionResult> EntregarConDni(string codigo, string dniEscaneado, string? oficinaEntrega = null, string? evidenciaFoto = null)
         {
             if (string.IsNullOrWhiteSpace(codigo))
                 return Json(new { ok = false, motivo = "CODIGO_VACIO", mensaje = "Debe escanear primero el código de barras de la encomienda." });
@@ -844,6 +844,12 @@ namespace SistemaChotaExpress.Controllers
             enc.DniEntregaValidado = docValidado;
             enc.UsuarioEntrega = User?.Identity?.Name ?? "Ventanilla";
             enc.CodigoConstanciaEntrega = $"ENT-{enc.FechaEntrega.Value:yyyyMMdd}-{enc.Id_Encomienda:D4}";
+            if (!string.IsNullOrWhiteSpace(evidenciaFoto) &&
+                evidenciaFoto.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase) &&
+                evidenciaFoto.Length <= 450000)
+            {
+                enc.EvidenciaEntregaFoto = evidenciaFoto;
+            }
             if (!string.IsNullOrWhiteSpace(oficinaEfectiva))
                 enc.OficinaActual = oficinaEfectiva;
 
@@ -1065,6 +1071,8 @@ namespace SistemaChotaExpress.Controllers
                 dniEntregaValidado = enc.DniEntregaValidado,
                 usuarioEntrega = enc.UsuarioEntrega ?? "",
                 codigoConstanciaEntrega = enc.CodigoConstanciaEntrega ?? (enc.Estado == "Entregado" ? $"ENT-{(enc.FechaEntrega ?? enc.FechaRegistro):yyyyMMdd}-{enc.Id_Encomienda:D4}" : ""),
+                tieneEvidenciaFoto = !string.IsNullOrWhiteSpace(enc.EvidenciaEntregaFoto),
+                evidenciaFoto = enc.EvidenciaEntregaFoto ?? "",
                 constanciaUrl = $"/Encomienda/ConstanciaEntrega/{enc.Id_Encomienda}",
                 descripcion = enc.Descripcion,
                 cantidadPaquetes = enc.CantidadPaquetes < 1 ? 1 : enc.CantidadPaquetes,

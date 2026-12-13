@@ -109,6 +109,9 @@
         <h6 class="text-warning mb-0"><i class="fa-solid fa-camera me-2"></i>Escáner por Cámara <span id="lblDestinoCamara" class="text-muted small ms-2"></span></h6>
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <select id="cboCamara" class="form-select form-select-sm bg-secondary border-0 text-white d-none" style="max-width: 240px;" onchange="cambiarCamaraSeleccionada()"></select>
+            <button type="button" id="btnCapturarFrameDni" class="btn btn-sm btn-warning text-dark fw-bold d-none" onclick="capturarYLeerDesdeVideo()" title="Congelar imagen actual, leer código de barras y guardar foto de evidencia">
+                <i class="fa-solid fa-bolt me-1"></i> Capturar y Leer DNI
+            </button>
             <label class="btn btn-sm btn-outline-info mb-0" title="Tomar foto o subir imagen con código de barras">
                 <i class="fa-solid fa-image me-1"></i> Subir / Tomar Foto
                 <input type="file" id="fileFotoCodigo" accept="image/*" capture="environment" class="d-none" onchange="escanearDesdeArchivo(this)">
@@ -373,8 +376,20 @@
                             </button>
                         </div>
                         <small class="text-muted d-block mt-1">
-                            Si el DNI escaneado coincide, saldrá <strong>DNI CORRECTO</strong> y se entregará; si no coincide, saldrá <strong>DNI INCORRECTO</strong>.
+                            Si el DNI escaneado coincide, saldrá <strong>DNI CORRECTO</strong> y se guardará el comprobante con evidencia; si no coincide, saldrá <strong>DNI INCORRECTO</strong>.
                         </small>
+
+                        <div class="mt-2 pt-2 border-top border-secondary d-flex align-items-center justify-content-between flex-wrap gap-2">
+                            <label id="lblFotoEvidencia" class="btn btn-outline-warning btn-sm fw-bold mb-0 disabled" title="Opcional: adjuntar foto del DNI o cliente como evidencia">
+                                <i class="fa-solid fa-camera-retro me-1"></i> Foto Evidencia (DNI / Cliente)
+                                <input type="file" id="fileEvidenciaManual" accept="image/*" capture="environment" class="d-none" onchange="cargarEvidenciaManual(this)" disabled>
+                            </label>
+                            <span id="estadoEvidenciaTxt" class="small text-muted">Al escanear con cámara se guarda foto automática</span>
+                        </div>
+                        <div id="previewEvidenciaWrap" class="mt-2 d-none text-center">
+                            <img id="previewEvidenciaImg" src="" alt="Vista previa evidencia" class="rounded border border-success" style="max-height: 110px; max-width: 100%; object-fit: contain;">
+                            <button type="button" class="btn btn-link btn-sm text-danger d-block mx-auto p-0 mt-1" onclick="limpiarEvidenciaPendiente()">Quitar foto</button>
+                        </div>
                     </div>
 
                     <div id="alertaResultadoEntrega" class="d-none"></div>
@@ -448,7 +463,9 @@
         let timerEscaneo = null;
         let escaneandoFrame = false;
 
+        let evidenciaFotoPendiente = '';
         const FORMATOS_TICKET = ['Code128', 'Code39', 'QRCode', 'EAN13', 'ITF'];
+        const FORMATOS_DNI = ['PDF417', 'MicroPDF417', 'Code128', 'Code39', 'QRCode', 'DataMatrix'];
         const FORMATOS_ESCANER = [
             'PDF417',
             'MicroPDF417',
@@ -464,12 +481,18 @@
 
         let audioCtx = null;
         let detectorNativoTicket = null;
+        let detectorNativoDni = null;
         if (typeof window.BarcodeDetector !== 'undefined') {
             try {
                 detectorNativoTicket = new window.BarcodeDetector({
                     formats: ['code_128', 'code_39', 'qr_code', 'ean_13', 'itf']
                 });
             } catch { detectorNativoTicket = null; }
+            try {
+                detectorNativoDni = new window.BarcodeDetector({
+                    formats: ['pdf417', 'code_128', 'code_39', 'qr_code', 'data_matrix']
+                });
+            } catch { detectorNativoDni = null; }
         }
 
         function getToken() {
@@ -539,6 +562,59 @@
             document.getElementById('txtDniEscaneado').disabled = bloquear;
             document.getElementById('btnCamaraDni').disabled = bloquear;
             document.getElementById('btnConfirmarEntregaDni').disabled = bloquear;
+            const fileEv = document.getElementById('fileEvidenciaManual');
+            const lblEv = document.getElementById('lblFotoEvidencia');
+            if (fileEv) fileEv.disabled = bloquear;
+            if (lblEv) lblEv.classList.toggle('disabled', bloquear);
+            if (bloquear) limpiarEvidenciaPendiente();
+        }
+
+        function setEvidenciaPendiente(dataUrl) {
+            evidenciaFotoPendiente = dataUrl || '';
+            const wrap = document.getElementById('previewEvidenciaWrap');
+            const img = document.getElementById('previewEvidenciaImg');
+            const txt = document.getElementById('estadoEvidenciaTxt');
+            if (evidenciaFotoPendiente) {
+                img.src = evidenciaFotoPendiente;
+                wrap.classList.remove('d-none');
+                txt.innerHTML = '<span class="text-success fw-bold"><i class="fa-solid fa-check me-1"></i>Evidencia lista para guardar</span>';
+            } else {
+                img.src = '';
+                wrap.classList.add('d-none');
+                txt.textContent = 'Al escanear con cámara se guarda foto automática';
+            }
+        }
+
+        function limpiarEvidenciaPendiente() {
+            setEvidenciaPendiente('');
+        }
+
+        function comprimirImagenACanvas(fuente, maxW = 520, calidad = 0.72) {
+            const w = fuente.videoWidth || fuente.naturalWidth || fuente.width;
+            const h = fuente.videoHeight || fuente.naturalHeight || fuente.height;
+            if (!w || !h) return '';
+            const scale = Math.min(1, maxW / w);
+            const c = document.createElement('canvas');
+            c.width = Math.round(w * scale);
+            c.height = Math.round(h * scale);
+            const cx = c.getContext('2d');
+            cx.drawImage(fuente, 0, 0, c.width, c.height);
+            return c.toDataURL('image/jpeg', calidad);
+        }
+
+        function cargarEvidenciaManual(input) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            const img = new Image();
+            const objUrl = URL.createObjectURL(file);
+            img.onload = () => {
+                const dataUrl = comprimirImagenACanvas(img, 520, 0.72);
+                URL.revokeObjectURL(objUrl);
+                setEvidenciaPendiente(dataUrl);
+            };
+            img.onerror = () => URL.revokeObjectURL(objUrl);
+            img.src = objUrl;
+            input.value = '';
         }
 
         async function buscarEncomiendasCliente() {
@@ -677,9 +753,12 @@
 
             let bloqueSustento = '';
             if (enc.estado === 'Entregado') {
+                const fotoHtml = enc.evidenciaFoto
+                    ? `<div class="mt-2 text-center"><img src="${enc.evidenciaFoto}" alt="Evidencia de entrega" class="rounded border border-success" style="max-height: 150px; max-width: 100%; object-fit: contain;"><div class="small text-muted mt-1"><i class="fa-solid fa-camera me-1"></i>Evidencia fotográfica guardada</div></div>`
+                    : '';
                 bloqueSustento = `
                     <div class="alert alert-success border border-success mt-3 mb-0">
-                        <div class="fw-bold mb-1"><i class="fa-solid fa-file-shield me-2"></i>SUSTENTO DE ENTREGA REALIZADA</div>
+                        <div class="fw-bold mb-1"><i class="fa-solid fa-file-shield me-2"></i>COMPROBANTE Y EVIDENCIA DE ENTREGA</div>
                         <div class="small">
                             <div><strong>Constancia:</strong> <span class="font-monospace">${enc.codigoConstanciaEntrega || '-'}</span></div>
                             <div><strong>Fecha y Hora:</strong> ${enc.fechaEntrega || '-'}</div>
@@ -687,8 +766,9 @@
                             <div><strong>Oficina:</strong> ${enc.oficinaActual || '-'}</div>
                             <div><strong>Entregado por:</strong> ${enc.usuarioEntrega || 'Ventanilla'}</div>
                         </div>
+                        ${fotoHtml}
                         <a href="${enc.constanciaUrl}" target="_blank" class="btn btn-success btn-sm fw-bold mt-2 w-100">
-                            <i class="fa-solid fa-print me-1"></i> Imprimir Constancia de Entrega
+                            <i class="fa-solid fa-print me-1"></i> Ver / Imprimir Comprobante de Entrega
                         </a>
                     </div>`;
             }
@@ -738,6 +818,9 @@
             formData.append('codigo', paqueteActual.codigoSeguimiento);
             formData.append('dniEscaneado', dniEscaneado);
             formData.append('oficinaEntrega', oficinaEntrega);
+            if (evidenciaFotoPendiente) {
+                formData.append('evidenciaFoto', evidenciaFotoPendiente);
+            }
             formData.append('__RequestVerificationToken', getToken());
 
             try {
@@ -768,8 +851,9 @@
                     encomienda: paqueteActual
                 });
                 deshabilitarDni(true);
+                limpiarEvidenciaPendiente();
                 actualizarBadgeValidacion('bg-success', 'DNI CORRECTO');
-                mostrarAlertaEntrega(true, `${data.mensaje} <a href="${paqueteActual.constanciaUrl}" target="_blank" class="btn btn-light btn-sm fw-bold ms-2"><i class="fa-solid fa-print me-1"></i>Imprimir Constancia</a>`);
+                mostrarAlertaEntrega(true, `${data.mensaje} <a href="${paqueteActual.constanciaUrl}" target="_blank" class="btn btn-light btn-sm fw-bold ms-2"><i class="fa-solid fa-print me-1"></i>Imprimir Comprobante y Evidencia</a>`);
                 agregarFilaEntrega(paqueteActual);
                 document.getElementById('txtDniEscaneado').value = '';
                 buscarEncomiendasCliente();
@@ -1057,6 +1141,13 @@
                 encolarRecepcionRapida(valor);
                 return;
             }
+            if (destinoCamara === 'dniEntrega' && !evidenciaFotoPendiente) {
+                const videoEl = document.getElementById('videoCamara');
+                if (videoEl && videoEl.readyState >= 2 && videoEl.videoWidth) {
+                    const snap = comprimirImagenACanvas(videoEl, 520, 0.72);
+                    if (snap) setEvidenciaPendiente(snap);
+                }
+            }
             cerrarCamara();
             if (destinoCamara === 'buscarEntrega') {
                 document.getElementById('txtBuscarCliente').value = valor;
@@ -1067,8 +1158,8 @@
             }
         }
 
-        function opcionesLectorWasm(esTicketRapido = false) {
-            if (esTicketRapido) {
+        function opcionesLectorWasm(modo = 'general') {
+            if (modo === 'ticket') {
                 return {
                     tryHarder: false,
                     tryRotate: false,
@@ -1076,6 +1167,16 @@
                     tryDownscale: false,
                     maxNumberOfSymbols: 1,
                     formats: FORMATOS_TICKET
+                };
+            }
+            if (modo === 'dni') {
+                return {
+                    tryHarder: true,
+                    tryRotate: true,
+                    tryInvert: true,
+                    tryDownscale: true,
+                    maxNumberOfSymbols: 1,
+                    formats: FORMATOS_DNI
                 };
             }
             return {
@@ -1091,10 +1192,14 @@
         async function iniciarStreamCamara(deviceId) {
             const videoEl = document.getElementById('videoCamara');
             const estadoTxt = document.getElementById('estadoCamaraTxt');
+            const alertaCamara = document.getElementById('alertaCamara');
             const esModoTicketRapido = (destinoCamara === 'codigoOficina' || destinoCamara === 'buscarEntrega');
+            const esModoDni = (destinoCamara === 'dniEntrega');
+            document.getElementById('btnCapturarFrameDni')?.classList.toggle('d-none', !esModoDni);
+
             estadoTxt.textContent = esModoTicketRapido
                 ? 'Modo Escaneo Rápido POS activo — pase los tickets seguidos...'
-                : 'Escaneando DNI en HD (PDF417)...';
+                : 'Escaneando DNI en HD (PDF417) — acerque el reverso del DNI al recuadro...';
 
             const idealW = esModoTicketRapido ? 1280 : 1920;
             const idealH = esModoTicketRapido ? 720 : 1080;
@@ -1129,22 +1234,27 @@
 
             const canvas = document.createElement('canvas');
             const ctx = canvas.getContext('2d', { willReadFrequently: true });
-            const intervaloMs = esModoTicketRapido ? 55 : 150;
+            const intervaloMs = esModoTicketRapido ? 55 : 160;
+            let frameCount = 0;
 
             timerEscaneo = setInterval(async () => {
                 if (escaneandoFrame || !streamActivo || videoEl.readyState < 2 || !videoEl.videoWidth) return;
                 escaneandoFrame = true;
+                frameCount++;
                 try {
-                    if (esModoTicketRapido && detectorNativoTicket) {
-                        const nativos = await detectorNativoTicket.detect(videoEl);
-                        if (nativos && nativos.length > 0 && nativos[0].rawValue) {
-                            const leidoNativo = String(nativos[0].rawValue).trim();
-                            if (leidoNativo) {
-                                estadoTxt.textContent = `Detectado al instante: ${leidoNativo}`;
-                                aplicarResultadoEscaneo(leidoNativo);
-                                return;
+                    const detectorActual = esModoDni ? detectorNativoDni : detectorNativoTicket;
+                    if (detectorActual) {
+                        try {
+                            const nativos = await detectorActual.detect(videoEl);
+                            if (nativos && nativos.length > 0 && nativos[0].rawValue) {
+                                const leidoNativo = String(nativos[0].rawValue).trim();
+                                if (leidoNativo) {
+                                    estadoTxt.textContent = `Detectado al instante: ${leidoNativo}`;
+                                    aplicarResultadoEscaneo(leidoNativo);
+                                    return;
+                                }
                             }
-                        }
+                        } catch { }
                     }
 
                     if (esModoTicketRapido) {
@@ -1154,27 +1264,105 @@
                         const sh = Math.round(videoEl.videoHeight * 0.60);
                         canvas.width = Math.min(sw, 800);
                         canvas.height = Math.round(canvas.width * (sh / sw));
+                        ctx.filter = 'none';
+                        ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+                    } else if (frameCount % 2 === 1) {
+                        const sx = Math.round(videoEl.videoWidth * 0.04);
+                        const sy = Math.round(videoEl.videoHeight * 0.18);
+                        const sw = Math.round(videoEl.videoWidth * 0.92);
+                        const sh = Math.round(videoEl.videoHeight * 0.64);
+                        canvas.width = Math.min(sw, 1100);
+                        canvas.height = Math.round(canvas.width * (sh / sw));
+                        ctx.filter = 'grayscale(100%) contrast(170%)';
                         ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
                     } else {
-                        canvas.width = videoEl.videoWidth;
-                        canvas.height = videoEl.videoHeight;
+                        canvas.width = Math.min(videoEl.videoWidth, 1280);
+                        canvas.height = Math.round(canvas.width * (videoEl.videoHeight / videoEl.videoWidth));
+                        ctx.filter = 'none';
                         ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
                     }
 
-                    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                    const results = await ZXingWASM.readBarcodes(imgData, opcionesLectorWasm(esModoTicketRapido));
-                    if (results && results.length > 0) {
-                        const leido = extraerTextoResultado(results[0]);
-                        if (leido) {
-                            estadoTxt.textContent = `Detectado (${results[0].format}): ${leido}`;
-                            aplicarResultadoEscaneo(leido);
+                    if (typeof ZXingWASM !== 'undefined') {
+                        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                        const results = await ZXingWASM.readBarcodes(imgData, opcionesLectorWasm(esModoTicketRapido ? 'ticket' : 'dni'));
+                        if (results && results.length > 0) {
+                            const leido = extraerTextoResultado(results[0]);
+                            if (leido) {
+                                estadoTxt.textContent = `Detectado (${results[0].format}): ${leido}`;
+                                aplicarResultadoEscaneo(leido);
+                                return;
+                            }
                         }
                     }
-                } catch { }
-                finally {
+
+                    if (esModoDni && frameCount % 8 === 0) {
+                        estadoTxt.textContent = `Buscando código PDF417 del DNI... (si tu cámara no enfoca de cerca, usa "Capturar y Leer DNI" o "Subir / Tomar Foto")`;
+                    }
+                } catch (errScan) {
+                    if (frameCount === 1) {
+                        alertaCamara.innerHTML = `<i class="fa-solid fa-triangle-exclamation me-2"></i>Error del motor escáner: ${(errScan && errScan.message) || errScan}. Puede usar "Subir / Tomar Foto" o el lector USB.`;
+                        alertaCamara.classList.remove('d-none');
+                    }
+                } finally {
                     escaneandoFrame = false;
                 }
             }, intervaloMs);
+        }
+
+        async function capturarYLeerDesdeVideo() {
+            const videoEl = document.getElementById('videoCamara');
+            const estadoTxt = document.getElementById('estadoCamaraTxt');
+            const alertaCamara = document.getElementById('alertaCamara');
+            if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth) return;
+
+            alertaCamara.classList.add('d-none');
+            estadoTxt.textContent = 'Analizando captura HD del DNI en múltiples contrastes...';
+
+            const snapEvidencia = comprimirImagenACanvas(videoEl, 520, 0.75);
+            if (snapEvidencia && destinoCamara === 'dniEntrega') {
+                setEvidenciaPendiente(snapEvidencia);
+            }
+
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            const intentos = [
+                { filter: 'none', crop: false },
+                { filter: 'grayscale(100%) contrast(185%)', crop: true },
+                { filter: 'grayscale(100%) contrast(220%) brightness(110%)', crop: false }
+            ];
+
+            for (const p of intentos) {
+                if (p.crop) {
+                    const sx = Math.round(videoEl.videoWidth * 0.04);
+                    const sy = Math.round(videoEl.videoHeight * 0.18);
+                    const sw = Math.round(videoEl.videoWidth * 0.92);
+                    const sh = Math.round(videoEl.videoHeight * 0.64);
+                    canvas.width = sw;
+                    canvas.height = sh;
+                    ctx.filter = p.filter;
+                    ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, sw, sh);
+                } else {
+                    canvas.width = videoEl.videoWidth;
+                    canvas.height = videoEl.videoHeight;
+                    ctx.filter = p.filter;
+                    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+                }
+                try {
+                    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    const results = await ZXingWASM.readBarcodes(imgData, opcionesLectorWasm('dni'));
+                    if (results && results.length > 0) {
+                        const leido = extraerTextoResultado(results[0]);
+                        if (leido) {
+                            aplicarResultadoEscaneo(leido);
+                            return;
+                        }
+                    }
+                } catch { }
+            }
+
+            estadoTxt.textContent = '';
+            alertaCamara.innerHTML = '<i class="fa-solid fa-triangle-exclamation me-2"></i>No se pudo leer el código PDF417 en esta captura (la foto de evidencia sí quedó guardada). Mejore la luz/enfoque y reintente, use <strong>Subir / Tomar Foto</strong> o lector USB.';
+            alertaCamara.classList.remove('d-none');
         }
 
         function mostrarErrorCamara(err) {
@@ -1270,30 +1458,35 @@
 
             try {
                 await cerrarCamara(false);
-                let results = await ZXingWASM.readBarcodes(file, opcionesLectorWasm());
+                const imgCargada = await new Promise((resolve, reject) => {
+                    const el = new Image();
+                    el.onload = () => resolve(el);
+                    el.onerror = reject;
+                    el.src = URL.createObjectURL(file);
+                });
+                if (destinoCamara === 'dniEntrega') {
+                    const fotoEv = comprimirImagenACanvas(imgCargada, 520, 0.72);
+                    if (fotoEv) setEvidenciaPendiente(fotoEv);
+                }
+
+                let results = await ZXingWASM.readBarcodes(file, opcionesLectorWasm(destinoCamara === 'dniEntrega' ? 'dni' : 'general'));
                 let texto = (results && results.length > 0) ? extraerTextoResultado(results[0]) : '';
 
                 if (!texto) {
-                    const img = await new Promise((resolve, reject) => {
-                        const el = new Image();
-                        el.onload = () => resolve(el);
-                        el.onerror = reject;
-                        el.src = URL.createObjectURL(file);
-                    });
                     const canvas = document.createElement('canvas');
                     const maxDim = 2000;
-                    const scale = Math.min(2, maxDim / Math.max(img.width, img.height));
-                    canvas.width = Math.round(img.width * scale);
-                    canvas.height = Math.round(img.height * scale);
+                    const scale = Math.min(2, maxDim / Math.max(imgCargada.width, imgCargada.height));
+                    canvas.width = Math.round(imgCargada.width * scale);
+                    canvas.height = Math.round(imgCargada.height * scale);
                     const ctx = canvas.getContext('2d');
                     ctx.filter = 'grayscale(100%) contrast(180%)';
-                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    ctx.drawImage(imgCargada, 0, 0, canvas.width, canvas.height);
                     const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                    URL.revokeObjectURL(img.src);
 
-                    results = await ZXingWASM.readBarcodes(imgData, opcionesLectorWasm());
+                    results = await ZXingWASM.readBarcodes(imgData, opcionesLectorWasm(destinoCamara === 'dniEntrega' ? 'dni' : 'general'));
                     texto = (results && results.length > 0) ? extraerTextoResultado(results[0]) : '';
                 }
+                URL.revokeObjectURL(imgCargada.src);
 
                 if (texto) {
                     aplicarResultadoEscaneo(texto);
@@ -1349,13 +1542,13 @@
             });
 
             txtDni.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') { e.preventDefault(); confirmarEntregaPorDni(); }
+                if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); confirmarEntregaPorDni(); }
             });
             txtDni.addEventListener('input', () => {
                 if (autoTimerDni) clearTimeout(autoTimerDni);
                 const val = txtDni.value.trim();
-                if (!txtDni.disabled && (val.length === 8 && /^\d{8}$/.test(val) || val.length >= 16)) {
-                    autoTimerDni = setTimeout(() => confirmarEntregaPorDni(), 260);
+                if (!txtDni.disabled && (/(?<!\d)\d{8}(?!\d)/.test(val) || val.length >= 16)) {
+                    autoTimerDni = setTimeout(() => confirmarEntregaPorDni(), 220);
                 }
             });
 

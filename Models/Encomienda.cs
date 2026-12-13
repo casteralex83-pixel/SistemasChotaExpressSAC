@@ -112,6 +112,9 @@ namespace SistemaChotaExpress.Models
         [Display(Name = "Constancia de Entrega")]
         public string? CodigoConstanciaEntrega { get; set; }
 
+        [Display(Name = "Evidencia Fotográfica de Entrega")]
+        public string? EvidenciaEntregaFoto { get; set; }
+
         [StringLength(300)]
         [Display(Name = "Observaciones")]
         public string? Observaciones { get; set; }
