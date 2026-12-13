@@ -318,6 +318,87 @@
             border-top: 2px solid #0f172a;
         }
 
+        .t-copy-badge {
+            background: #000;
+            color: #fff;
+            text-align: center;
+            font-size: 10px;
+            font-weight: 900;
+            letter-spacing: 0.8px;
+            padding: 3px 6px;
+            border-radius: 2px;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+        }
+        .t-copy-badge-outline {
+            background: #fff;
+            color: #000;
+            border: 1.5px solid #000;
+        }
+        .t-cut-line {
+            width: 80mm;
+            text-align: center;
+            font-size: 10px;
+            font-weight: 700;
+            color: #cbd5e1;
+            border-top: 2px dashed #64748b;
+            padding-top: 6px;
+            margin: 4px 0 18px 0;
+        }
+        .t-label-dest {
+            border: 2px solid #000;
+            padding: 6px;
+            margin: 6px 0;
+            border-radius: 3px;
+        }
+        .t-label-big-dest {
+            font-size: 15px;
+            font-weight: 900;
+            text-transform: uppercase;
+            line-height: 1.2;
+        }
+        .t-label-bultos {
+            border: 1.5px solid #000;
+            padding: 4px 6px;
+            text-align: center;
+            font-size: 13px;
+            font-weight: 900;
+            margin: 5px 0;
+        }
+        .a4-cut-separator {
+            margin: 18px 0 14px 0;
+            border-top: 2px dashed #64748b;
+            text-align: center;
+            position: relative;
+        }
+        .a4-cut-separator span {
+            background: #ffffff;
+            padding: 0 10px;
+            font-size: 10px;
+            font-weight: 800;
+            color: #475569;
+            position: relative;
+            top: -9px;
+            letter-spacing: 0.6px;
+        }
+        .a4-package-label {
+            border: 2px solid #0f172a;
+            border-radius: 8px;
+            padding: 12px 14px;
+            background: #ffffff;
+            page-break-inside: avoid;
+        }
+        .a4-package-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #0f172a;
+            color: #ffffff;
+            padding: 6px 12px;
+            border-radius: 5px;
+            margin-bottom: 10px;
+        }
+
 @@media print {
             body {
                 background: #ffffff !important;
@@ -331,21 +412,21 @@
                 box-shadow: none !important;
                 margin: 0 !important;
             }
-            @if (formato == "a4") {
-                <text>
-                .thermal-ticket { display: none !important; }
-                .a4-voucher { display: block !important; }
-                </text>
-            } else {
-                <text>
-                .thermal-ticket { display: block !important; }
-                .a4-voucher { display: none !important; }
-                </text>
+            .t-cut-line {
+                display: none !important;
             }
+            .thermal-ticket-package {
+                page-break-before: always !important;
+                break-before: page !important;
+            }
+            body.modo-a4 #thermalPrintBundle { display: none !important; }
+            body.modo-a4 #a4VoucherArea { display: block !important; }
+            body.modo-termal #thermalPrintBundle { display: block !important; }
+            body.modo-termal #a4VoucherArea { display: none !important; }
         }
     </style>
 </head>
-<body onload="@(esNuevo ? "autoImprimir()" : "")">
+<body class="@(formato == "a4" ? "modo-a4" : "modo-termal")" onload="@(esNuevo ? "autoImprimir()" : "")">
 
 <div class="actions-panel no-print">
         <div class="actions-title">
@@ -355,7 +436,7 @@
 
         <div class="view-switch-btns">
             <button class="btn-tab @(formato == "termal" ? "active" : "")" onclick="cambiarVista('termal')">
-                <i class="fa-solid fa-receipt"></i> Ticket Térmico (80mm)
+                <i class="fa-solid fa-receipt"></i> Ticket Térmico (2 copias)
             </button>
             <button class="btn-tab @(formato == "a4" ? "active" : "")" onclick="cambiarVista('a4')">
                 <i class="fa-regular fa-file-lines"></i> Comprobante A4
@@ -364,7 +445,7 @@
 
         <div class="action-btns">
             <button class="btn-act btn-print" onclick="window.print()">
-                <i class="fa-solid fa-print"></i> Imprimir
+                <i class="fa-solid fa-print"></i> Imprimir (Cliente + Paquete)
             </button>
             <button class="btn-act btn-ws" onclick="enviarWhatsApp()">
                 <i class="fa-brands fa-whatsapp"></i> WhatsApp
@@ -383,7 +464,10 @@
 
 <div class="voucher-wrapper">
 
-<div class="thermal-ticket" id="thermalTicketArea" style="display: @(formato == "a4" ? "none" : "block");">
+<div id="thermalPrintBundle" style="display: @(formato == "a4" ? "none" : "block");">
+
+<div class="thermal-ticket" id="thermalTicketArea">
+            <div class="t-copy-badge t-copy-badge-outline">COMPROBANTE DEL CLIENTE</div>
             
             <div class="t-center">
                 <div class="t-header-logo">CHOTA EXPRESS</div>
@@ -532,6 +616,93 @@
             </div>
             <div style="margin-top: 15px; text-align: center; color: #fff;">.</div>
         </div>
+
+        <div class="t-cut-line no-print">
+            <i class="fa-solid fa-scissors"></i> CORTAR AQUÍ — COPIA 2 PARA PEGAR EN EL PAQUETE
+        </div>
+
+        <div class="thermal-ticket thermal-ticket-package" id="thermalPackageArea">
+            <div class="t-copy-badge">ETIQUETA PARA PEGAR EN PAQUETE</div>
+
+            <div class="t-center">
+                <div class="t-header-logo" style="font-size: 16px;">CHOTA EXPRESS</div>
+                <div class="t-company-sub">ENCOMIENDAS Y CARGA — RUC @rucEmisor</div>
+            </div>
+
+            <div class="t-route-banner" style="font-size: 15px; padding: 6px 4px; margin: 6px 0;">
+                @(Model.ObjetoRuta?.Origen ?? "CHOTA") ➔ @(Model.ObjetoRuta?.Destino ?? "DESTINO")
+            </div>
+
+            <div class="t-row" style="font-size: 11px;">
+                <span class="t-row-label">CÓDIGO:</span>
+                <span class="t-bold" style="font-size: 13px;">@Model.CodigoSeguimiento</span>
+            </div>
+            <div class="t-row">
+                <span class="t-row-label">COMPROBANTE:</span>
+                <span class="t-bold">@numeroDoc</span>
+            </div>
+            <div class="t-row">
+                <span class="t-row-label">FECHA:</span>
+                <span>@Model.FechaRegistro.ToString("dd/MM/yyyy HH:mm")</span>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.TurnoSalida))
+            {
+                <div class="t-row">
+                    <span class="t-row-label">TURNO SALIDA:</span>
+                    <span class="t-bold">@Model.TurnoSalida</span>
+                </div>
+            }
+
+            <div class="t-label-bultos">
+                BULTOS / PAQUETES: @(Model.CantidadPaquetes < 1 ? 1 : Model.CantidadPaquetes) PAQ.
+                @if (Model.PesoKg.HasValue)
+                {
+                    <span> | @Model.PesoKg.Value.ToString("N1") KG</span>
+                }
+            </div>
+
+            <div class="t-label-dest">
+                <div class="t-bold" style="font-size: 9px; text-transform: uppercase;">DESTINATARIO (ENTREGAR A):</div>
+                <div class="t-label-big-dest">@Model.NombreDestinatario</div>
+                @if (!string.IsNullOrWhiteSpace(Model.DniDestinatario))
+                {
+                    <div class="t-bold" style="font-size: 11px;">DNI: @Model.DniDestinatario</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.TelefonoDestinatario))
+                {
+                    <div style="font-size: 10.5px;">Telf: @Model.TelefonoDestinatario</div>
+                }
+            </div>
+
+            <div style="font-size: 10px; margin-bottom: 4px;">
+                <span class="t-bold">REMITENTE:</span> <span class="t-uppercase">@Model.NombreRemitente</span>
+                @if (!string.IsNullOrWhiteSpace(Model.TelefonoRemitente))
+                {
+                    <span> (@Model.TelefonoRemitente)</span>
+                }
+            </div>
+
+            <div class="t-divider"></div>
+
+            <div style="font-size: 10.5px;">
+                <span class="t-bold">CONTENIDO:</span> @Model.Descripcion
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.ObservacionesLimpias))
+            {
+                <div style="font-size: 10px; margin-top: 2px;">
+                    <span class="t-bold">OBS:</span> @Model.ObservacionesLimpias
+                </div>
+            }
+
+            <div class="t-barcode-container" style="margin-top: 8px;">
+                <svg id="barcodePaqueteThermal"></svg>
+                <div style="font-size: 8.5px; font-weight: 700; margin-top: 2px;">ESCANEAR AL LLEGAR A OFICINA DESTINO</div>
+            </div>
+
+            <div style="margin-top: 12px; text-align: center; color: #fff;">.</div>
+        </div>
+
+</div>
 
 <div class="a4-voucher" id="a4VoucherArea" style="display: @(formato == "a4" ? "block" : "none");">
             
@@ -741,6 +912,52 @@
                 Chota (Jr. José Arana 290 - 948 211 532) | Chiclayo (Calle Agricultura 210 - 941 931 014) |
                 Cutervo (Jr. 22 de Octubre 1713 - 954 956 993) | Cajamarca (Jr. Angamos 970 - 951 314 266)
             </div>
+
+            <div class="a4-cut-separator">
+                <span><i class="fa-solid fa-scissors"></i> RECORTAR Y PEGAR EN EL PAQUETE</span>
+            </div>
+
+            <div class="a4-package-label">
+                <div class="a4-package-header">
+                    <strong style="font-size: 13px; letter-spacing: 0.6px;">ETIQUETA PARA PEGAR EN PAQUETE — TOURS CHOTA EXPRESS</strong>
+                    <strong style="font-size: 13px;">@Model.CodigoSeguimiento | @numeroDoc</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap;">
+                    <div style="flex: 1; min-width: 260px;">
+                        <div style="font-size: 18px; font-weight: 900; color: #0f172a; margin-bottom: 6px;">
+                            @(Model.ObjetoRuta?.Origen ?? "CHOTA") <span style="color: #f37021;">➔</span> @(Model.ObjetoRuta?.Destino ?? "DESTINO")
+                            <span style="font-size: 12px; background: #0f172a; color: #fff; padding: 2px 8px; border-radius: 4px; margin-left: 8px;">
+                                @(Model.CantidadPaquetes < 1 ? 1 : Model.CantidadPaquetes) PAQ.
+                            </span>
+                        </div>
+                        <div style="font-size: 13px; font-weight: 800; color: #0f172a;">
+                            DESTINATARIO: <span class="t-uppercase">@Model.NombreDestinatario</span>
+                            @if (!string.IsNullOrWhiteSpace(Model.DniDestinatario))
+                            {
+                                <span> (DNI: @Model.DniDestinatario)</span>
+                            }
+                        </div>
+                        <div style="font-size: 11px; color: #334155; margin-top: 3px;">
+                            <strong>REMITENTE:</strong> <span class="t-uppercase">@Model.NombreRemitente</span> |
+                            <strong>CONTENIDO:</strong> @Model.Descripcion
+                        </div>
+                        <div style="font-size: 10.5px; color: #475569; margin-top: 2px;">
+                            <strong>FECHA:</strong> @Model.FechaRegistro.ToString("dd/MM/yyyy HH:mm")
+                            @if (!string.IsNullOrWhiteSpace(Model.TurnoSalida))
+                            {
+                                <span> | <strong>TURNO:</strong> @Model.TurnoSalida</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(Model.TelefonoDestinatario))
+                            {
+                                <span> | <strong>TELF:</strong> @Model.TelefonoDestinatario</span>
+                            }
+                        </div>
+                    </div>
+                    <div style="text-align: center;">
+                        <svg id="barcodePaqueteA4"></svg>
+                    </div>
+                </div>
+            </div>
         </div>
 
     </div>
@@ -762,11 +979,35 @@
             } catch (e) { console.error(e); }
 
             try {
+                JsBarcode("#barcodePaqueteThermal", codigo, {
+                    format: "CODE128",
+                    lineColor: "#000",
+                    width: 1.7,
+                    height: 44,
+                    displayValue: true,
+                    fontSize: 12,
+                    margin: 0
+                });
+            } catch (e) { console.error(e); }
+
+            try {
                 JsBarcode("#barcodeA4", codigo, {
                     format: "CODE128",
                     lineColor: "#000",
                     width: 1.6,
                     height: 40,
+                    displayValue: true,
+                    fontSize: 11,
+                    margin: 0
+                });
+            } catch (e) { console.error(e); }
+
+            try {
+                JsBarcode("#barcodePaqueteA4", codigo, {
+                    format: "CODE128",
+                    lineColor: "#000",
+                    width: 1.6,
+                    height: 42,
                     displayValue: true,
                     fontSize: 11,
                     margin: 0
@@ -804,7 +1045,7 @@
         }
 
         function cambiarVista(formato) {
-            const thermal = document.getElementById("thermalTicketArea");
+            const thermal = document.getElementById("thermalPrintBundle");
             const a4 = document.getElementById("a4VoucherArea");
             const pageStyle = document.getElementById("dynamicPageStyle");
             const tabs = document.querySelectorAll(".btn-tab");
@@ -814,11 +1055,15 @@
             if (formato === "a4") {
                 thermal.style.display = "none";
                 a4.style.display = "block";
+                document.body.classList.remove("modo-termal");
+                document.body.classList.add("modo-a4");
                 pageStyle.innerHTML = "@@page { size: A4 portrait; margin: 10mm; }";
                 tabs[1].classList.add("active");
             } else {
                 thermal.style.display = "block";
                 a4.style.display = "none";
+                document.body.classList.remove("modo-a4");
+                document.body.classList.add("modo-termal");
                 pageStyle.innerHTML = "@@page { size: 80mm auto; margin: 0; }";
                 tabs[0].classList.add("active");
             }
@@ -845,7 +1090,7 @@
 
         function descargarPDF() {
             const esA4 = document.getElementById("a4VoucherArea").style.display !== "none";
-            const elemento = esA4 ? document.getElementById("a4VoucherArea") : document.getElementById("thermalTicketArea");
+            const elemento = esA4 ? document.getElementById("a4VoucherArea") : document.getElementById("thermalPrintBundle");
             const opt = {
                 margin:       esA4 ? 5 : 2,
                 filename:     `Comprobante_Encomienda_@(numeroDoc).pdf`,
