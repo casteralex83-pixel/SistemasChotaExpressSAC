@@ -359,6 +359,79 @@ namespace SistemaChotaExpress.Services
                 }
             }
 
+            if (tipoDocumento == "DNI" && !string.IsNullOrWhiteSpace(tokenJsonPe))
+            {
+                try
+                {
+                    var reqJsonPe = new HttpRequestMessage(HttpMethod.Post, "https://api.json.pe/api/dni");
+                    reqJsonPe.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", tokenJsonPe);
+                    var payloadDni = JsonSerializer.Serialize(new { dni = numeroDocumento });
+                    reqJsonPe.Content = new StringContent(payloadDni, System.Text.Encoding.UTF8, "application/json");
+
+                    var resJsonPe = await _httpClient.SendAsync(reqJsonPe);
+                    if (resJsonPe.IsSuccessStatusCode)
+                    {
+                        var content = await resJsonPe.Content.ReadAsStringAsync();
+                        using var doc = JsonDocument.Parse(content);
+                        var root = doc.RootElement;
+
+                        if (root.TryGetProperty("success", out var succ) && succ.GetBoolean() && root.TryGetProperty("data", out var dataEl) && dataEl.ValueKind != JsonValueKind.Null)
+                        {
+                            string nombreCompleto = "";
+                            if (dataEl.TryGetProperty("nombre_completo", out var ncProp) && !string.IsNullOrWhiteSpace(ncProp.GetString()))
+                            {
+                                nombreCompleto = ncProp.GetString()!.Trim().ToUpper();
+                            }
+                            else
+                            {
+                                string nombres = dataEl.TryGetProperty("nombres", out var nProp) ? (nProp.GetString() ?? "") : "";
+                                string apPat = dataEl.TryGetProperty("apellido_paterno", out var apProp) ? (apProp.GetString() ?? "") : "";
+                                string apMat = dataEl.TryGetProperty("apellido_materno", out var amProp) ? (amProp.GetString() ?? "") : "";
+                                nombreCompleto = $"{nombres} {apPat} {apMat}".Trim().ToUpper();
+                            }
+
+                            if (!string.IsNullOrWhiteSpace(nombreCompleto))
+                            {
+                                var existingPassenger = await _context.Pasajeros
+                                    .FirstOrDefaultAsync(p => p.TipoDocumento == "DNI" && p.NumeroDocumento == numeroDocumento);
+
+                                if (existingPassenger != null)
+                                {
+                                    if (existingPassenger.NombreCompleto != nombreCompleto)
+                                    {
+                                        existingPassenger.NombreCompleto = nombreCompleto;
+                                        await _context.SaveChangesAsync();
+                                    }
+                                }
+                                else
+                                {
+                                    _context.Pasajeros.Add(new Pasajero
+                                    {
+                                        TipoDocumento = "DNI",
+                                        NumeroDocumento = numeroDocumento,
+                                        NombreCompleto = nombreCompleto
+                                    });
+                                    await _context.SaveChangesAsync();
+                                }
+
+                                return new LookupResult
+                                {
+                                    Success = true,
+                                    TipoDocumento = "DNI",
+                                    Documento = numeroDocumento,
+                                    NombreCompleto = nombreCompleto,
+                                    Mensaje = "Datos verificados en RENIEC en tiempo real."
+                                };
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[DocumentLookupService] Error consultando json.pe DNI: {ex.Message}");
+                }
+            }
+
             var pasajeroDb = await _context.Pasajeros
                 .FirstOrDefaultAsync(p => p.TipoDocumento == tipoDocumento && p.NumeroDocumento == numeroDocumento);
 
@@ -373,6 +446,33 @@ namespace SistemaChotaExpress.Services
                     Direccion = string.Empty,
                     Mensaje = "Datos obtenidos del historial de pasajeros local."
                 };
+            }
+
+            if (tipoDocumento == "DNI")
+            {
+                var encLocal = await _context.Encomiendas
+                    .OrderByDescending(e => e.FechaRegistro)
+                    .FirstOrDefaultAsync(e => e.DniDestinatario == numeroDocumento || e.DniRemitente == numeroDocumento);
+
+                if (encLocal != null)
+                {
+                    string nombreLocal = encLocal.DniDestinatario == numeroDocumento
+                        ? encLocal.NombreDestinatario
+                        : encLocal.NombreRemitente;
+
+                    if (!string.IsNullOrWhiteSpace(nombreLocal))
+                    {
+                        return new LookupResult
+                        {
+                            Success = true,
+                            TipoDocumento = "DNI",
+                            Documento = numeroDocumento,
+                            NombreCompleto = nombreLocal.Trim().ToUpper(),
+                            Direccion = string.Empty,
+                            Mensaje = "Datos obtenidos del historial de encomiendas."
+                        };
+                    }
+                }
             }
 
             string entidadNombre = tipoDocumento == "RUC" ? "SUNAT" : (tipoDocumento == "CE" ? "Migraciones" : "RENIEC");
