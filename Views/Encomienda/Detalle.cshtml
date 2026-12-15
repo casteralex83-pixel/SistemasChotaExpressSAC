@@ -293,6 +293,49 @@
                     </div>
                 </div>
             </div>
+
+            @if (Model.Estado == "Entregado")
+            {
+                <div class="col-12">
+                    <div class="p-3 rounded border border-success" style="background: rgba(16, 185, 129, 0.08);">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <h6 class="text-success fw-bold mb-0">
+                                <i class="fa-solid fa-shield-halved me-2"></i>Evidencia de Entrega Guardada en el Sistema
+                            </h6>
+                            <div class="d-flex gap-2 flex-wrap no-print">
+                                <a asp-action="ConstanciaEntrega" asp-route-id="@Model.Id_Encomienda" asp-route-formato="termal" asp-route-auto="true" target="_blank" class="btn btn-success btn-sm fw-bold">
+                                    <i class="fa-solid fa-receipt me-1"></i> Cargo 80mm (Firma)
+                                </a>
+                                <a asp-action="ConstanciaEntrega" asp-route-id="@Model.Id_Encomienda" asp-route-formato="a4" target="_blank" class="btn btn-outline-success btn-sm fw-bold">
+                                    <i class="fa-solid fa-file-shield me-1"></i> Constancia A4
+                                </a>
+                            </div>
+                        </div>
+                        <div class="row g-3 align-items-center">
+                            <div class="@(!string.IsNullOrWhiteSpace(Model.EvidenciaEntregaFoto) ? "col-md-7" : "col-12")">
+                                <div class="small">
+                                    <div class="mb-1"><span class="text-muted">Constancia:</span> <strong class="text-info font-monospace">@(Model.CodigoConstanciaEntrega ?? $"ENT-{(Model.FechaEntrega ?? Model.FechaRegistro):yyyyMMdd}-{Model.Id_Encomienda:D4}")</strong></div>
+                                    <div class="mb-1"><span class="text-muted">DNI Validado:</span> <strong class="text-success font-monospace">@(Model.DniEntregaValidado ?? Model.DniDestinatario ?? "-")</strong></div>
+                                    <div class="mb-1"><span class="text-muted">Fecha y Hora de Entrega:</span> <strong class="text-white">@(Model.FechaEntrega?.ToString("dd/MM/yyyy HH:mm") ?? "-")</strong></div>
+                                    <div class="mb-1"><span class="text-muted">Oficina de Entrega:</span> <strong class="text-white">@(Model.OficinaActual ?? Model.ObjetoRuta?.Destino ?? "-")</strong></div>
+                                    <div><span class="text-muted">Entregado por:</span> <strong class="text-white">@(string.IsNullOrWhiteSpace(Model.UsuarioEntrega) ? (Model.UsuarioRegistro?.Name ?? "Ventanilla") : Model.UsuarioEntrega)</strong></div>
+                                </div>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(Model.EvidenciaEntregaFoto))
+                            {
+                                <div class="col-md-5 text-center">
+                                    <a href="@Model.EvidenciaEntregaFoto" target="_blank" title="Ver foto en tamaño completo">
+                                        <img src="@Model.EvidenciaEntregaFoto" alt="Evidencia fotográfica de entrega"
+                                             class="img-fluid rounded border border-success shadow-sm"
+                                             style="max-height: 210px; object-fit: contain;">
+                                    </a>
+                                    <small class="text-muted d-block mt-1"><i class="fa-solid fa-camera me-1"></i>Foto capturada al validar DNI (clic para ampliar)</small>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
         </div>
     </div>
 </div>
