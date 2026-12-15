@@ -581,7 +581,7 @@
             if (txtBuscar) txtBuscar.focus();
         }
 
-        function comprimirImagenACanvas(fuente, maxW = 520, calidad = 0.72) {
+        function comprimirImagenACanvas(fuente, maxW = 800, calidad = 0.82) {
             const w = fuente.videoWidth || fuente.naturalWidth || fuente.width;
             const h = fuente.videoHeight || fuente.naturalHeight || fuente.height;
             if (!w || !h) return '';
@@ -590,6 +590,7 @@
             c.width = Math.round(w * scale);
             c.height = Math.round(h * scale);
             const cx = c.getContext('2d');
+            cx.filter = 'brightness(122%) contrast(112%)';
             cx.drawImage(fuente, 0, 0, c.width, c.height);
             return c.toDataURL('image/jpeg', calidad);
         }
@@ -759,9 +760,14 @@
                             <div><strong>Entregado por:</strong> ${enc.usuarioEntrega || 'Ventanilla'}</div>
                         </div>
                         ${fotoHtml}
-                        <a href="${enc.constanciaUrl}" target="_blank" class="btn btn-success btn-sm fw-bold mt-2 w-100">
-                            <i class="fa-solid fa-print me-1"></i> Ver / Imprimir Comprobante de Entrega
-                        </a>
+                        <div class="d-flex gap-2 mt-2">
+                            <a href="${enc.constanciaUrl}?formato=termal&auto=1" target="_blank" class="btn btn-success btn-sm fw-bold flex-grow-1">
+                                <i class="fa-solid fa-receipt me-1"></i> Cargo 80mm (Firma)
+                            </a>
+                            <a href="${enc.constanciaUrl}?formato=a4" target="_blank" class="btn btn-outline-success btn-sm fw-bold flex-grow-1">
+                                <i class="fa-solid fa-file-shield me-1"></i> Constancia A4
+                            </a>
+                        </div>
                     </div>`;
             }
 
@@ -845,7 +851,7 @@
                 deshabilitarDni(true);
                 limpiarEvidenciaPendiente();
                 actualizarBadgeValidacion('bg-success', 'DNI CORRECTO');
-                mostrarAlertaEntrega(true, `${data.mensaje} <a href="${paqueteActual.constanciaUrl}" target="_blank" class="btn btn-light btn-sm fw-bold ms-2"><i class="fa-solid fa-print me-1"></i>Imprimir Comprobante y Evidencia</a>`);
+                mostrarAlertaEntrega(true, `${data.mensaje} <div class="mt-2 d-flex gap-2 flex-wrap"><a href="${paqueteActual.constanciaUrl}?formato=termal&auto=1" target="_blank" class="btn btn-light btn-sm fw-bold"><i class="fa-solid fa-receipt me-1"></i>Imprimir Cargo 80mm (Firma)</a><a href="${paqueteActual.constanciaUrl}?formato=a4" target="_blank" class="btn btn-outline-light btn-sm fw-bold"><i class="fa-solid fa-file-shield me-1"></i>Constancia A4 con Foto</a></div>`);
                 agregarFilaEntrega(paqueteActual);
                 document.getElementById('txtDniEscaneado').value = '';
                 buscarEncomiendasCliente();
@@ -1143,7 +1149,7 @@
             if (destinoCamara === 'dniEntrega' && !evidenciaFotoPendiente) {
                 const videoEl = document.getElementById('videoCamara');
                 if (videoEl && videoEl.readyState >= 2 && videoEl.videoWidth) {
-                    const snap = comprimirImagenACanvas(videoEl, 520, 0.72);
+                    const snap = comprimirImagenACanvas(videoEl, 800, 0.82);
                     if (snap) setEvidenciaPendiente(snap);
                 }
             }
@@ -1401,7 +1407,7 @@
             estadoTxt.textContent = 'Analizando todo el DNI (código de barras + número del documento)...';
 
             try {
-                const snapEvidencia = comprimirImagenACanvas(videoEl, 520, 0.75);
+                const snapEvidencia = comprimirImagenACanvas(videoEl, 800, 0.82);
                 if (snapEvidencia && destinoCamara === 'dniEntrega') {
                     setEvidenciaPendiente(snapEvidencia);
                 }
@@ -1571,7 +1577,7 @@
                     el.src = URL.createObjectURL(file);
                 });
                 if (destinoCamara === 'dniEntrega') {
-                    const fotoEv = comprimirImagenACanvas(imgCargada, 520, 0.72);
+                    const fotoEv = comprimirImagenACanvas(imgCargada, 800, 0.82);
                     if (fotoEv) setEvidenciaPendiente(fotoEv);
                 }
 

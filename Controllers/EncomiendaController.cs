@@ -587,7 +587,7 @@ namespace SistemaChotaExpress.Controllers
             => Entregar(codigo, "oficina");
 
         [HttpGet]
-        public async Task<IActionResult> ConstanciaEntrega(int id)
+        public async Task<IActionResult> ConstanciaEntrega(int id, string? formato = "a4", bool auto = false)
         {
             var enc = await _context.Encomiendas
                 .Include(e => e.ObjetoRuta)
@@ -608,6 +608,8 @@ namespace SistemaChotaExpress.Controllers
                 enc.CodigoConstanciaEntrega = $"ENT-{fechaRef:yyyyMMdd}-{enc.Id_Encomienda:D4}";
             }
 
+            ViewBag.Formato = string.Equals(formato, "termal", StringComparison.OrdinalIgnoreCase) ? "termal" : "a4";
+            ViewBag.AutoImprimir = auto;
             return View("ConstanciaEntrega", enc);
         }
 

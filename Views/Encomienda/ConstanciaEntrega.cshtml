@@ -5,6 +5,12 @@
         ? Model.CodigoConstanciaEntrega
         : $"ENT-{(Model.FechaEntrega ?? Model.FechaRegistro):yyyyMMdd}-{Model.Id_Encomienda:D4}";
     string dniValidado = Model.DniEntregaValidado ?? Model.DniDestinatario ?? Model.RucDestinatario ?? "-";
+    string formato = ViewBag.Formato as string ?? "a4";
+    bool autoImprimir = (bool)(ViewBag.AutoImprimir ?? false);
+    string oficinaEntrega = Model.OficinaActual ?? Model.ObjetoRuta?.Destino ?? "-";
+    string atendidoPor = string.IsNullOrWhiteSpace(Model.UsuarioEntrega)
+        ? (Model.UsuarioRegistro?.Name ?? "Ventanilla")
+        : Model.UsuarioEntrega;
 }
 <!DOCTYPE html>
 <html lang="es">
@@ -13,6 +19,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Constancia de Entrega @codigoConstancia - Tours Chota Express</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <style id="dynamicPageStyle">
+        @if (formato == "termal") {
+            <text>@@page { size: 80mm auto; margin: 0; }</text>
+        } else {
+            <text>@@page { size: A4 portrait; margin: 10mm; }</text>
+        }
+    </style>
     <style>
         * { box-sizing: border-box; }
         body {
@@ -35,11 +48,16 @@
             gap: 10px;
             flex-wrap: wrap;
         }
+        .btn-group {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
         .btn {
-            padding: 9px 16px;
+            padding: 9px 14px;
             border-radius: 8px;
             font-weight: 700;
-            font-size: 0.85rem;
+            font-size: 0.84rem;
             text-decoration: none;
             border: none;
             cursor: pointer;
@@ -49,6 +67,66 @@
         }
         .btn-print { background: #10b981; color: #fff; }
         .btn-back { background: #334155; color: #fff; }
+        .btn-tab { background: #1e293b; color: #cbd5e1; border: 1px solid #475569; }
+        .btn-tab.active { background: #f37021; color: #fff; border-color: #f37021; }
+
+        .thermal-cargo {
+            width: 80mm;
+            background: #ffffff;
+            padding: 4mm 3.5mm;
+            border-radius: 4px;
+            box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+            font-size: 10.5px;
+            line-height: 1.3;
+            color: #000;
+        }
+        .tc-badge {
+            background: #000;
+            color: #fff;
+            text-align: center;
+            font-weight: 900;
+            font-size: 11px;
+            padding: 4px;
+            letter-spacing: 0.6px;
+            margin-bottom: 5px;
+        }
+        .tc-center { text-align: center; }
+        .tc-div { border-top: 1px dashed #000; margin: 5px 0; }
+        .tc-row { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 2px; }
+        .tc-lbl { font-weight: 700; }
+        .tc-dni-box {
+            border: 1.5px solid #000;
+            padding: 4px 6px;
+            text-align: center;
+            font-weight: 900;
+            font-size: 12px;
+            margin: 5px 0;
+        }
+        .tc-sig-grid {
+            display: grid;
+            grid-template-columns: 1fr 22mm;
+            gap: 6px;
+            margin-top: 14px;
+            align-items: end;
+        }
+        .tc-sig-line {
+            border-top: 1px solid #000;
+            padding-top: 3px;
+            text-align: center;
+            font-size: 9px;
+            font-weight: 700;
+        }
+        .tc-huella {
+            border: 1px dashed #000;
+            height: 22mm;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            padding-bottom: 2px;
+            font-size: 8px;
+            font-weight: 700;
+        }
+
         .sheet {
             width: 100%;
             max-width: 780px;
@@ -165,23 +243,67 @@
             font-weight: 700;
         }
         @@media print {
-            body { background: #fff; padding: 0; }
+            html, body { display: block !important; background: #fff !important; padding: 0 !important; margin: 0 !important; }
             .toolbar { display: none !important; }
-            .sheet { box-shadow: none; padding: 10mm; max-width: 100%; }
+            .sheet { box-shadow: none !important; padding: 8mm !important; max-width: 100% !important; border-radius: 0 !important; }
+            .thermal-cargo { box-shadow: none !important; padding: 3mm !important; border-radius: 0 !important; margin: 0 !important; }
+            body.modo-termal #a4Constancia { display: none !important; }
+            body.modo-termal #termalCargo { display: block !important; }
+            body.modo-a4 #termalCargo { display: none !important; }
+            body.modo-a4 #a4Constancia { display: block !important; }
         }
     </style>
 </head>
-<body>
+<body class="@(formato == "termal" ? "modo-termal" : "modo-a4")">
     <div class="toolbar">
         <a href="/Encomienda/Entregar" class="btn btn-back">
             <i class="fa-solid fa-arrow-left"></i> Volver al Escáner
         </a>
-        <button type="button" class="btn btn-print" onclick="window.print()">
-            <i class="fa-solid fa-print"></i> Imprimir Constancia / Sustento
-        </button>
+        <div class="btn-group">
+            <button type="button" id="tabTermal" class="btn btn-tab @(formato == "termal" ? "active" : "")" onclick="cambiarFormato('termal')">
+                <i class="fa-solid fa-receipt"></i> Cargo Rápido 80mm
+            </button>
+            <button type="button" id="tabA4" class="btn btn-tab @(formato == "a4" ? "active" : "")" onclick="cambiarFormato('a4')">
+                <i class="fa-regular fa-file-lines"></i> Constancia A4 (Con Foto)
+            </button>
+            <button type="button" class="btn btn-print" onclick="window.print()">
+                <i class="fa-solid fa-print"></i> Imprimir
+            </button>
+        </div>
     </div>
 
-    <div class="sheet">
+    <div id="termalCargo" class="thermal-cargo" style="display: @(formato == "termal" ? "block" : "none");">
+        <div class="tc-badge">CARGO DE ENTREGA DE ENCOMIENDA</div>
+        <div class="tc-center" style="font-weight:900; font-size:13px;">TOURS CHOTA EXPRESS S.A.C.</div>
+        <div class="tc-center" style="font-size:9px;">RUC: 20600308883 — Constancia: @codigoConstancia</div>
+        <div class="tc-div"></div>
+
+        <div class="tc-row"><span class="tc-lbl">CÓDIGO:</span><strong>@Model.CodigoSeguimiento</strong></div>
+        <div class="tc-row"><span class="tc-lbl">COMPROBANTE:</span><span>@Model.NumeroComprobante</span></div>
+        <div class="tc-row"><span class="tc-lbl">RUTA:</span><strong>@(Model.ObjetoRuta != null ? $"{Model.ObjetoRuta.Origen} → {Model.ObjetoRuta.Destino}" : "-")</strong></div>
+        <div class="tc-row"><span class="tc-lbl">PAQUETES:</span><strong>@(Model.CantidadPaquetes < 1 ? 1 : Model.CantidadPaquetes) paq. — @Model.Descripcion</strong></div>
+        <div class="tc-row"><span class="tc-lbl">OFICINA:</span><span>@oficinaEntrega</span></div>
+        <div class="tc-row"><span class="tc-lbl">FECHA/HORA:</span><span>@(Model.FechaEntrega?.ToString("dd/MM/yyyy HH:mm") ?? "-")</span></div>
+
+        <div class="tc-dni-box">
+            ENTREGADO A: @Model.NombreDestinatario.ToUpper()<br>
+            DNI VALIDADO: @dniValidado
+        </div>
+
+        <div style="font-size:8.5px; text-align:center;">
+            Recibí conforme mi encomienda en buen estado. Atendido por: @atendidoPor
+        </div>
+
+        <div class="tc-sig-grid">
+            <div class="tc-sig-line">
+                FIRMA DEL DESTINATARIO<br>
+                DNI: @dniValidado
+            </div>
+            <div class="tc-huella">HUELLA</div>
+        </div>
+    </div>
+
+    <div id="a4Constancia" class="sheet" style="display: @(formato == "a4" ? "block" : "none");">
         <div class="header">
             <div class="company">
                 <h1>TOURS CHOTA EXPRESS S.A.C.</h1>
@@ -199,7 +321,7 @@
             <div>
                 <strong><i class="fa-solid fa-shield-check"></i> ENTREGA VERIFICADA MEDIANTE VALIDACIÓN DE DNI</strong>
                 <div style="font-size:11.5px; color:#047857; margin-top:2px;">
-                    Entregado el <strong>@(Model.FechaEntrega?.ToString("dd/MM/yyyy 'a las' HH:mm") ?? "-")</strong> en oficina <strong>@(Model.OficinaActual ?? Model.ObjetoRuta?.Destino ?? "-")</strong>
+                    Entregado el <strong>@(Model.FechaEntrega?.ToString("dd/MM/yyyy 'a las' HH:mm") ?? "-")</strong> en oficina <strong>@oficinaEntrega</strong>
                 </div>
             </div>
             <div class="verified-badge">DNI VALIDADO: @dniValidado</div>
@@ -221,8 +343,8 @@
                 <div class="row-item"><span class="label">Remitente:</span><span class="val">@Model.NombreRemitente</span></div>
                 <div class="row-item"><span class="label">Destinatario:</span><span class="val">@Model.NombreDestinatario</span></div>
                 <div class="row-item"><span class="label">DNI Validado:</span><span class="val">@dniValidado</span></div>
-                <div class="row-item"><span class="label">Oficina Entrega:</span><span class="val">@(Model.OficinaActual ?? Model.ObjetoRuta?.Destino ?? "-")</span></div>
-                <div class="row-item"><span class="label">Entregado por:</span><span class="val">@(string.IsNullOrWhiteSpace(Model.UsuarioEntrega) ? (Model.UsuarioRegistro?.Name ?? "Ventanilla") : Model.UsuarioEntrega)</span></div>
+                <div class="row-item"><span class="label">Oficina Entrega:</span><span class="val">@oficinaEntrega</span></div>
+                <div class="row-item"><span class="label">Entregado por:</span><span class="val">@atendidoPor</span></div>
                 <div class="row-item"><span class="label">Fecha Registro:</span><span class="val">@Model.FechaRegistro.ToString("dd/MM/yyyy HH:mm")</span></div>
             </div>
         </div>
@@ -232,7 +354,7 @@
             <div class="box" style="margin-bottom: 16px; text-align: center; background: #f8fafc;">
                 <h3 style="margin-bottom: 8px;"><i class="fa-solid fa-camera"></i> Evidencia Fotográfica Registrada (DNI / Entrega)</h3>
                 <img src="@Model.EvidenciaEntregaFoto" alt="Evidencia de entrega"
-                     style="max-width: 100%; max-height: 220px; border-radius: 6px; border: 1px solid #cbd5e1; object-fit: contain;">
+                     style="max-width: 100%; max-height: 240px; border-radius: 6px; border: 1px solid #cbd5e1; object-fit: contain;">
                 <div style="font-size: 10px; color: #64748b; margin-top: 4px;">
                     Captura guardada en el sistema el @(Model.FechaEntrega?.ToString("dd/MM/yyyy HH:mm") ?? "-")
                 </div>
@@ -240,12 +362,12 @@
         }
 
         <div class="legal-note">
-            <strong>CONFORMIDAD Y SUSTENTO DE ENTREGA:</strong> Se deja constancia oficial de que el paquete descrito en el presente documento fue entregado satisfactoriamente en la oficina <strong>@(Model.OficinaActual ?? Model.ObjetoRuta?.Destino ?? "-")</strong> el <strong>@(Model.FechaEntrega?.ToString("dd/MM/yyyy HH:mm") ?? "-")</strong>, previa verificación obligatoria del documento de identidad <strong>@dniValidado</strong> en el sistema de control de Tours Chota Express S.A.C.
+            <strong>CONFORMIDAD Y SUSTENTO DE ENTREGA:</strong> Se deja constancia oficial de que el paquete descrito en el presente documento fue entregado satisfactoriamente en la oficina <strong>@oficinaEntrega</strong> el <strong>@(Model.FechaEntrega?.ToString("dd/MM/yyyy HH:mm") ?? "-")</strong>, previa verificación obligatoria del documento de identidad <strong>@dniValidado</strong> en el sistema de control de Tours Chota Express S.A.C.
         </div>
 
         <div class="signatures">
             <div class="sig-line">
-                @(string.IsNullOrWhiteSpace(Model.UsuarioEntrega) ? "PERSONAL DE VENTANILLA" : Model.UsuarioEntrega.ToUpper())
+                @atendidoPor.ToUpper()
                 <div class="sig-sub">Responsable de Entrega — Chota Express</div>
             </div>
             <div class="sig-line">
@@ -255,5 +377,37 @@
             <div class="huella-box">HUELLA DIGITAL</div>
         </div>
     </div>
+
+    <script>
+        function cambiarFormato(fmt) {
+            const termal = document.getElementById('termalCargo');
+            const a4 = document.getElementById('a4Constancia');
+            const pageStyle = document.getElementById('dynamicPageStyle');
+            document.getElementById('tabTermal').classList.toggle('active', fmt === 'termal');
+            document.getElementById('tabA4').classList.toggle('active', fmt === 'a4');
+            if (fmt === 'termal') {
+                termal.style.display = 'block';
+                a4.style.display = 'none';
+                document.body.classList.remove('modo-a4');
+                document.body.classList.add('modo-termal');
+                pageStyle.innerHTML = '@@page { size: 80mm auto; margin: 0; }';
+            } else {
+                termal.style.display = 'none';
+                a4.style.display = 'block';
+                document.body.classList.remove('modo-termal');
+                document.body.classList.add('modo-a4');
+                pageStyle.innerHTML = '@@page { size: A4 portrait; margin: 10mm; }';
+            }
+        }
+
+        @if (autoImprimir)
+        {
+            <text>
+            window.addEventListener('DOMContentLoaded', () => {
+                setTimeout(() => window.print(), 350);
+            });
+            </text>
+        }
+    </script>
 </body>
 </html>
