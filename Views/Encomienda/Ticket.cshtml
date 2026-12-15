@@ -37,7 +37,7 @@
         @if (formato == "a4") {
             <text>@@page { size: A4 portrait; margin: 10mm; }</text>
         } else {
-            <text>@@page { size: 80mm auto; margin: 0; }</text>
+            <text>@@page { size: 80mm 210mm; margin: 0; }</text>
         }
     </style>
 
@@ -400,10 +400,19 @@
         }
 
 @@media print {
-            body {
+            html, body {
+                display: block !important;
                 background: #ffffff !important;
                 padding: 0 !important;
                 margin: 0 !important;
+                height: auto !important;
+                overflow: visible !important;
+            }
+            .voucher-wrapper {
+                display: block !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
             }
             .no-print {
                 display: none !important;
@@ -411,18 +420,42 @@
             .thermal-ticket, .a4-voucher {
                 box-shadow: none !important;
                 margin: 0 !important;
+                border-radius: 0 !important;
             }
-            .t-cut-line {
+            .t-cut-line, .a4-cut-separator {
                 display: none !important;
             }
-            .thermal-ticket-package {
+            #thermalTicketArea {
+                page-break-after: always !important;
+                break-after: page !important;
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+            }
+            #thermalPackageArea {
                 page-break-before: always !important;
                 break-before: page !important;
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+            }
+            .a4-package-label {
+                page-break-before: always !important;
+                break-before: page !important;
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
             }
             body.modo-a4 #thermalPrintBundle { display: none !important; }
             body.modo-a4 #a4VoucherArea { display: block !important; }
             body.modo-termal #thermalPrintBundle { display: block !important; }
             body.modo-termal #a4VoucherArea { display: none !important; }
+
+            body.print-solo-cliente #thermalPackageArea,
+            body.print-solo-cliente .a4-package-label { display: none !important; }
+            body.print-solo-cliente #thermalTicketArea { page-break-after: auto !important; break-after: auto !important; }
+
+            body.print-solo-paquete #thermalTicketArea { display: none !important; }
+            body.print-solo-paquete #thermalPackageArea { page-break-before: auto !important; break-before: auto !important; }
+            body.print-solo-paquete #a4VoucherArea > *:not(.a4-package-label) { display: none !important; }
+            body.print-solo-paquete .a4-package-label { page-break-before: auto !important; break-before: auto !important; }
         }
     </style>
 </head>
@@ -444,8 +477,14 @@
         </div>
 
         <div class="action-btns">
-            <button class="btn-act btn-print" onclick="window.print()">
-                <i class="fa-solid fa-print"></i> Imprimir (Cliente + Paquete)
+            <button class="btn-act btn-print" onclick="imprimirCopia('ambos')">
+                <i class="fa-solid fa-print"></i> Imprimir (2 Boletos Separados)
+            </button>
+            <button class="btn-act" style="background:#0284c7; color:#fff;" onclick="imprimirCopia('cliente')" title="Imprimir solo el comprobante del cliente">
+                <i class="fa-solid fa-receipt"></i> 1. Solo Cliente
+            </button>
+            <button class="btn-act" style="background:#7c3aed; color:#fff;" onclick="imprimirCopia('paquete')" title="Imprimir solo la etiqueta para pegar en el paquete">
+                <i class="fa-solid fa-tag"></i> 2. Solo Paquete
             </button>
             <button class="btn-act btn-ws" onclick="enviarWhatsApp()">
                 <i class="fa-brands fa-whatsapp"></i> WhatsApp
@@ -1038,9 +1077,23 @@
             } catch(e) { }
         });
 
+        function imprimirCopia(cual) {
+            document.body.classList.remove("print-solo-cliente", "print-solo-paquete");
+            if (cual === "cliente") {
+                document.body.classList.add("print-solo-cliente");
+            } else if (cual === "paquete") {
+                document.body.classList.add("print-solo-paquete");
+            }
+            window.print();
+        }
+
+        window.addEventListener("afterprint", () => {
+            document.body.classList.remove("print-solo-cliente", "print-solo-paquete");
+        });
+
         function autoImprimir() {
             setTimeout(() => {
-                window.print();
+                imprimirCopia("ambos");
             }, 600);
         }
 
@@ -1064,7 +1117,7 @@
                 a4.style.display = "none";
                 document.body.classList.remove("modo-a4");
                 document.body.classList.add("modo-termal");
-                pageStyle.innerHTML = "@@page { size: 80mm auto; margin: 0; }";
+                pageStyle.innerHTML = "@@page { size: 80mm 210mm; margin: 0; }";
                 tabs[0].classList.add("active");
             }
         }
