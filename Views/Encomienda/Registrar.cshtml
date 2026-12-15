@@ -39,6 +39,15 @@
         background: rgba(255, 255, 255, 0.15);
         color: #fff;
     }
+    body.light-mode .payment-pill-btn {
+        background: #f8fafc;
+        color: #334155;
+        border: 1px solid #cbd5e1;
+    }
+    body.light-mode .payment-pill-btn:hover {
+        background: #e2e8f0;
+        color: #0f172a;
+    }
     .payment-pill-btn.active-efectivo {
         background: #10b981 !important;
         color: #fff !important;
@@ -178,78 +187,77 @@
 
 <div class="col-12">
             <div class="card bg-dark border-glass">
-                <div class="card-header bg-transparent border-secondary">
+                <div class="card-header bg-transparent border-secondary py-2">
                     <h6 class="text-white mb-0"><i class="fa-solid fa-box-open me-2 text-warning"></i>Datos del Paquete, Pago y Seguridad</h6>
                 </div>
-                <div class="card-body">
-                    <div class="row g-3">
+                <div class="card-body py-3">
+                    <div class="row g-2 align-items-start">
 
-<div class="col-md-4">
-                            <label asp-for="Descripcion" class="form-label text-muted small fw-bold">Descripción del Contenido <span class="text-danger">*</span></label>
-                            <input  asp-for="Descripcion" class="form-control bg-secondary border-0 text-white"
+                        <div class="col-md-5">
+                            <label asp-for="Descripcion" class="form-label text-muted small fw-bold mb-1">Descripción del Contenido <span class="text-danger">*</span></label>
+                            <input asp-for="Descripcion" class="form-control form-control-sm bg-secondary border-0 text-white"
                                    placeholder="Ej: Ropa, documentos, repuestos, caja..." required>
                             <span asp-validation-for="Descripcion" class="text-danger small"></span>
                         </div>
 
-<div class="col-md-2">
-                            <label asp-for="CantidadPaquetes" class="form-label text-info small fw-bold"><i class="fa-solid fa-boxes-stacked me-1"></i> Cant. Paquetes <span class="text-danger">*</span></label>
-                            <input  asp-for="CantidadPaquetes" type="number" step="1" min="1" max="999" value="@(Model.CantidadPaquetes < 1 ? 1 : Model.CantidadPaquetes)"
-                                   class="form-control bg-secondary border-0 text-white fw-bold text-center" required>
+                        <div class="col-6 col-md-2">
+                            <label asp-for="CantidadPaquetes" class="form-label text-info small fw-bold mb-1"><i class="fa-solid fa-boxes-stacked me-1"></i> Cant. Paquetes <span class="text-danger">*</span></label>
+                            <input asp-for="CantidadPaquetes" type="number" step="1" min="1" max="999" value="@(Model.CantidadPaquetes < 1 ? 1 : Model.CantidadPaquetes)"
+                                   class="form-control form-control-sm bg-secondary border-0 text-white fw-bold text-center" required>
                             <span asp-validation-for="CantidadPaquetes" class="text-danger small"></span>
                         </div>
 
-<div class="col-md-3">
-                            <label asp-for="PesoKg" class="form-label text-muted small fw-bold">Peso (kg)</label>
-                            <div class="input-group">
-                                <input  asp-for="PesoKg" type="number" step="0.1" min="0.1"
+                        <div class="col-6 col-md-2">
+                            <label asp-for="PesoKg" class="form-label text-muted small fw-bold mb-1">Peso (kg)</label>
+                            <div class="input-group input-group-sm">
+                                <input asp-for="PesoKg" type="number" step="0.1" min="0.1"
                                        class="form-control bg-secondary border-0 text-white" placeholder="0.0">
                                 <span class="input-group-text bg-secondary border-0 text-muted">kg</span>
                             </div>
                         </div>
 
-<div class="col-md-3">
-                            <label asp-for="PrecioEnvio" class="form-label text-warning small fw-bold">Precio Envío (S/) <span class="text-danger">*</span></label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-secondary border-0 text-muted">S/</span>
-                                <input  asp-for="PrecioEnvio" type="number" step="0.50" min="0.01"
-                                       class="form-control bg-secondary border-0 text-white fw-bold fs-5 text-warning" placeholder="0.00" required>
+                        <div class="col-md-3">
+                            <label asp-for="PrecioEnvio" class="form-label text-warning small fw-bold mb-1">Precio Envío (S/) <span class="text-danger">*</span></label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-secondary border-0 text-muted fw-bold">S/</span>
+                                <input asp-for="PrecioEnvio" type="number" step="0.50" min="0.01"
+                                       class="form-control bg-secondary border-0 text-white fw-bold text-warning" placeholder="0.00" required>
                             </div>
                             <span asp-validation-for="PrecioEnvio" class="text-danger small"></span>
                         </div>
 
-<div class="col-md-4">
-                            <label for="cboMetodoPago" class="form-label text-warning small fw-bold"><i class="fa-solid fa-money-bill-wave me-1"></i> Método de Pago</label>
-                            <input  type="hidden" asp-for="MetodoPago" id="txtMetodoPago" value="Efectivo">
-                            <div class="d-flex gap-2">
-                                <button type="button" class="payment-pill-btn active-efectivo flex-grow-1 justify-content-center" onclick="seleccionarPago('Efectivo', this)">
+                        <div class="col-md-4">
+                            <label for="cboMetodoPago" class="form-label text-warning small fw-bold mb-1"><i class="fa-solid fa-money-bill-wave me-1"></i> Método de Pago</label>
+                            <input type="hidden" asp-for="MetodoPago" id="txtMetodoPago" value="Efectivo">
+                            <div class="d-flex gap-1">
+                                <button type="button" class="payment-pill-btn active-efectivo flex-grow-1 justify-content-center py-1 px-2" style="font-size:0.8rem;" onclick="seleccionarPago('Efectivo', this)">
                                     <i class="fa-solid fa-money-bill"></i> Efectivo
                                 </button>
-                                <button type="button" class="payment-pill-btn flex-grow-1 justify-content-center" onclick="seleccionarPago('Yape', this)">
+                                <button type="button" class="payment-pill-btn flex-grow-1 justify-content-center py-1 px-2" style="font-size:0.8rem;" onclick="seleccionarPago('Yape', this)">
                                     <i class="fa-solid fa-mobile-screen"></i> Yape
                                 </button>
-                                <button type="button" class="payment-pill-btn flex-grow-1 justify-content-center" onclick="seleccionarPago('Plin', this)">
+                                <button type="button" class="payment-pill-btn flex-grow-1 justify-content-center py-1 px-2" style="font-size:0.8rem;" onclick="seleccionarPago('Plin', this)">
                                     <i class="fa-solid fa-bolt"></i> Plin
                                 </button>
                             </div>
                         </div>
 
-<div class="col-md-4">
-                            <label asp-for="ClaveEnvio" class="form-label text-info small fw-bold">
+                        <div class="col-md-4">
+                            <label asp-for="ClaveEnvio" class="form-label text-info small fw-bold mb-1">
                                 <i class="fa-solid fa-key me-1"></i> Clave de Envío (Para Recojo)
                             </label>
-                            <div class="input-group">
-                                <input  asp-for="ClaveEnvio" id="txtClaveEnvio" aria-label="Clave de 4 dígitos" class="form-control bg-secondary border-0 text-white font-monospace fw-bold"
+                            <div class="input-group input-group-sm">
+                                <input asp-for="ClaveEnvio" id="txtClaveEnvio" aria-label="Clave de 4 dígitos" class="form-control bg-secondary border-0 text-white font-monospace fw-bold"
                                        placeholder="Ej: 4821" maxlength="15" autocomplete="off">
                                 <button type="button" class="btn btn-outline-info fw-bold" onclick="generarClaveAleatoria()" title="Generar clave aleatoria">
                                     <i class="fa-solid fa-dice me-1"></i> Generar
                                 </button>
                             </div>
-                            <small class="text-muted fs-9">Código secreto que se solicitará al destinatario para entregar el paquete.</small>
                         </div>
 
-<div class="col-md-4">
-                            <label asp-for="TurnoSalida" class="form-label text-muted small fw-bold"><i class="fa-solid fa-clock me-1 text-warning"></i> Horario de Salida (Opcional)</label>
-                            <select asp-for="TurnoSalida" id="TurnoSalida" class="form-select bg-secondary border-0 text-white">
+                        <div class="col-md-4">
+                            <label asp-for="TurnoSalida" class="form-label text-muted small fw-bold mb-1"><i class="fa-solid fa-clock me-1 text-warning"></i> Horario de Salida (Opcional)</label>
+                            <select asp-for="TurnoSalida" id="TurnoSalida" class="form-select form-select-sm bg-secondary border-0 text-white">
                                 <option value="">-- Sin horario específico --</option>
                                 <option value="05:00">05:00 am</option>
                                 <option value="06:00">06:00 am</option>
@@ -272,9 +280,9 @@
                             </select>
                         </div>
 
-<div class="col-md-4">
-                            <label asp-for="NombreConductor" class="form-label text-muted small fw-bold"><i class="fa-solid fa-user-tie me-1 text-warning"></i> Conductor / Chofer (Opcional)</label>
-                            <input  asp-for="NombreConductor" class="form-control bg-secondary border-0 text-white" 
+                        <div class="col-md-4">
+                            <label asp-for="NombreConductor" class="form-label text-muted small fw-bold mb-1"><i class="fa-solid fa-user-tie me-1 text-warning"></i> Conductor / Chofer (Opcional)</label>
+                            <input asp-for="NombreConductor" class="form-control form-control-sm bg-secondary border-0 text-white"
                                    placeholder="Nombre del chofer (opcional)" list="conductoresSugeridos" autocomplete="off">
                             <datalist id="conductoresSugeridos">
                                 @if (ViewBag.Conductores != null)
@@ -287,24 +295,23 @@
                             </datalist>
                         </div>
 
-<div class="col-md-6">
-                            <label for="origenRutaSelect" class="form-label text-warning small fw-bold"><i class="fa-solid fa-location-dot me-1"></i> Origen</label>
+                        <div class="col-md-4">
+                            <label for="origenRutaSelect" class="form-label text-warning small fw-bold mb-1"><i class="fa-solid fa-location-dot me-1"></i> Origen</label>
                             @if (!string.IsNullOrEmpty(ViewBag.OrigenFijo as string))
                             {
-                                
-                                <div class="input-group">
+                                <div class="input-group input-group-sm">
                                     <span class="input-group-text bg-warning border-0 text-dark">
                                         <i class="fa-solid fa-lock"></i>
                                     </span>
-                                    <input  type="text" id="txtOrigenFijo" aria-label="Ciudad de Origen" class="form-control bg-secondary border-0 text-white fw-bold"
+                                    <input type="text" id="txtOrigenFijo" aria-label="Ciudad de Origen" class="form-control bg-secondary border-0 text-white fw-bold"
                                            value="@ViewBag.OrigenFijo" readonly disabled>
-                                    <input  type="hidden" name="origenRuta" value="@ViewBag.OrigenFijo">
+                                    <input type="hidden" name="origenRuta" value="@ViewBag.OrigenFijo">
                                 </div>
-                                <small class="text-warning mt-1 d-block"><i class="fa-solid fa-circle-info me-1"></i>Origen fijo asignado a tu cuenta. Solo el Gerente puede cambiarlo.</small>
+                                <small class="text-warning d-block" style="font-size: 0.72rem;"><i class="fa-solid fa-circle-info me-1"></i>Origen fijo asignado a tu cuenta.</small>
                             }
                             else
                             {
-                                <select name="origenRuta" id="origenRutaSelect" aria-label="Origen de encomienda" class="form-select bg-secondary border-0 text-white" required>
+                                <select name="origenRuta" id="origenRutaSelect" aria-label="Origen de encomienda" class="form-select form-select-sm bg-secondary border-0 text-white" required>
                                     <option value="">-- Seleccionar Origen --</option>
                                     @if (ViewBag.Lugares != null)
                                     {
@@ -318,9 +325,9 @@
                             }
                         </div>
 
-                        <div class="col-md-6">
-                            <label for="destinoRutaSelect" class="form-label text-warning small fw-bold"><i class="fa-solid fa-map-pin me-1"></i> Destino (Ciudad de Recojo)</label>
-                            <select name="destinoRuta" id="destinoRutaSelect" aria-label="Destino de encomienda" class="form-select bg-secondary border-0 text-white" required>
+                        <div class="col-md-4">
+                            <label for="destinoRutaSelect" class="form-label text-warning small fw-bold mb-1"><i class="fa-solid fa-map-pin me-1"></i> Destino (Ciudad de Recojo) <span class="text-danger">*</span></label>
+                            <select name="destinoRuta" id="destinoRutaSelect" aria-label="Destino de encomienda" class="form-select form-select-sm bg-secondary border-0 text-white" required>
                                 <option value="">-- Seleccionar Destino --</option>
                                 @if (ViewBag.Lugares != null)
                                 {
@@ -337,11 +344,10 @@
                             </select>
                         </div>
 
-<div class="col-12">
-                            <label asp-for="Observaciones" class="form-label text-muted small fw-bold">Observaciones / Indicaciones Especiales</label>
-                            <textarea asp-for="Observaciones" rows="2"
-                                      class="form-control bg-secondary border-0 text-white"
-                                      placeholder="Frágil, urgente, mantener refrigerado... (opcional)"></textarea>
+                        <div class="col-12">
+                            <label asp-for="Observaciones" class="form-label text-muted small fw-bold mb-1">Observaciones / Indicaciones Especiales</label>
+                            <input asp-for="Observaciones" class="form-control form-control-sm bg-secondary border-0 text-white"
+                                   placeholder="Frágil, urgente, mantener refrigerado... (opcional)">
                         </div>
                     </div>
                 </div>
