@@ -37,7 +37,7 @@
         @if (formato == "a4") {
             <text>@@page { size: A4 portrait; margin: 10mm; }</text>
         } else {
-            <text>@@page { size: 80mm 210mm; margin: 0; }</text>
+            <text>@@page { size: 80mm auto; margin: 0; }</text>
         }
     </style>
 
@@ -417,25 +417,20 @@
             .no-print {
                 display: none !important;
             }
-            .thermal-ticket, .a4-voucher {
+            .thermal-ticket {
+                box-shadow: none !important;
+                margin: 0 !important;
+                padding: 3mm 3mm 2mm 3mm !important;
+                border-radius: 0 !important;
+                height: auto !important;
+            }
+            .a4-voucher {
                 box-shadow: none !important;
                 margin: 0 !important;
                 border-radius: 0 !important;
             }
             .t-cut-line, .a4-cut-separator {
                 display: none !important;
-            }
-            #thermalTicketArea {
-                page-break-after: always !important;
-                break-after: page !important;
-                page-break-inside: avoid !important;
-                break-inside: avoid !important;
-            }
-            #thermalPackageArea {
-                page-break-before: always !important;
-                break-before: page !important;
-                page-break-inside: avoid !important;
-                break-inside: avoid !important;
             }
             .a4-package-label {
                 page-break-before: always !important;
@@ -450,10 +445,8 @@
 
             body.print-solo-cliente #thermalPackageArea,
             body.print-solo-cliente .a4-package-label { display: none !important; }
-            body.print-solo-cliente #thermalTicketArea { page-break-after: auto !important; break-after: auto !important; }
 
             body.print-solo-paquete #thermalTicketArea { display: none !important; }
-            body.print-solo-paquete #thermalPackageArea { page-break-before: auto !important; break-before: auto !important; }
             body.print-solo-paquete #a4VoucherArea > *:not(.a4-package-label) { display: none !important; }
             body.print-solo-paquete .a4-package-label { page-break-before: auto !important; break-before: auto !important; }
         }
@@ -653,7 +646,6 @@
                     Representación impresa de @(tituloDoc).
                 </div>
             </div>
-            <div style="margin-top: 15px; text-align: center; color: #fff;">.</div>
         </div>
 
         <div class="t-cut-line no-print">
@@ -733,12 +725,10 @@
                 </div>
             }
 
-            <div class="t-barcode-container" style="margin-top: 8px;">
+            <div class="t-barcode-container" style="margin-top: 8px; margin-bottom: 2px;">
                 <svg id="barcodePaqueteThermal"></svg>
                 <div style="font-size: 8.5px; font-weight: 700; margin-top: 2px;">ESCANEAR AL LLEGAR A OFICINA DESTINO</div>
             </div>
-
-            <div style="margin-top: 12px; text-align: center; color: #fff;">.</div>
         </div>
 
 </div>
@@ -1077,8 +1067,19 @@
             } catch(e) { }
         });
 
+        let pendienteImprimirPaquete = false;
+
         function imprimirCopia(cual) {
+            const esTermal = document.body.classList.contains("modo-termal");
             document.body.classList.remove("print-solo-cliente", "print-solo-paquete");
+            pendienteImprimirPaquete = false;
+
+            if (cual === "ambos" && esTermal) {
+                pendienteImprimirPaquete = true;
+                document.body.classList.add("print-solo-cliente");
+                window.print();
+                return;
+            }
             if (cual === "cliente") {
                 document.body.classList.add("print-solo-cliente");
             } else if (cual === "paquete") {
@@ -1088,6 +1089,15 @@
         }
 
         window.addEventListener("afterprint", () => {
+            if (pendienteImprimirPaquete) {
+                pendienteImprimirPaquete = false;
+                document.body.classList.remove("print-solo-cliente");
+                document.body.classList.add("print-solo-paquete");
+                setTimeout(() => {
+                    window.print();
+                }, 250);
+                return;
+            }
             document.body.classList.remove("print-solo-cliente", "print-solo-paquete");
         });
 
@@ -1117,7 +1127,7 @@
                 a4.style.display = "none";
                 document.body.classList.remove("modo-a4");
                 document.body.classList.add("modo-termal");
-                pageStyle.innerHTML = "@@page { size: 80mm 210mm; margin: 0; }";
+                pageStyle.innerHTML = "@@page { size: 80mm auto; margin: 0; }";
                 tabs[0].classList.add("active");
             }
         }
