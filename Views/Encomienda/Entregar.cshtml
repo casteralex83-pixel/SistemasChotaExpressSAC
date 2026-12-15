@@ -109,8 +109,8 @@
         <h6 class="text-warning mb-0"><i class="fa-solid fa-camera me-2"></i>Escáner por Cámara <span id="lblDestinoCamara" class="text-muted small ms-2"></span></h6>
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <select id="cboCamara" class="form-select form-select-sm bg-secondary border-0 text-white d-none" style="max-width: 240px;" onchange="cambiarCamaraSeleccionada()"></select>
-            <button type="button" id="btnCapturarFrameDni" class="btn btn-sm btn-warning text-dark fw-bold d-none" onclick="capturarYLeerDesdeVideo()" title="Congelar imagen actual, leer código de barras y guardar foto de evidencia">
-                <i class="fa-solid fa-bolt me-1"></i> Capturar y Leer DNI
+            <button type="button" id="btnCapturarFrameDni" class="btn btn-sm btn-warning text-dark fw-bold d-none" onclick="capturarYLeerDesdeVideo()" title="Escanear todo el DNI (frente o reverso): lee código de barras y texto del documento y guarda la foto de evidencia">
+                <i class="fa-solid fa-id-card me-1"></i> Escanear Todo el DNI
             </button>
             <label class="btn btn-sm btn-outline-info mb-0" title="Tomar foto o subir imagen con código de barras">
                 <i class="fa-solid fa-image me-1"></i> Subir / Tomar Foto
@@ -129,7 +129,7 @@
         </div>
         <div id="estadoCamaraTxt" class="text-center text-info small mt-2"></div>
         <p class="text-center text-muted small mt-1 mb-0">
-            Para el DNI: apunte al código de barras del reverso (PDF417) con buena luz a 15–20 cm, o use <strong>Subir / Tomar Foto</strong> o lector USB.
+            Para el DNI: encuadre <strong>todo el documento (frente o reverso)</strong> con buena luz y pulse <strong>Escanear Todo el DNI</strong> (lee código de barras PDF417 y también el número impreso del DNI, guardando la foto como evidencia), o use <strong>Subir / Tomar Foto</strong> o lector USB.
         </p>
     </div>
 </div>
@@ -454,6 +454,7 @@
 
 @section Scripts {
     <script src="https://cdn.jsdelivr.net/npm/zxing-wasm@2.2.1/dist/iife/reader/index.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
     <script>
         let modoActual = "@modoInicial";
         let paqueteActual = null;
@@ -1324,60 +1325,162 @@
             }, intervaloMs);
         }
 
+        let tesseractWorkerPromise = null;
+
+        async function obtenerWorkerOcr() {
+            if (typeof Tesseract === 'undefined') return null;
+            if (!tesseractWorkerPromise) {
+                tesseractWorkerPromise = Tesseract.createWorker('eng', 1, {
+                    logger: () => { }
+                });
+            }
+            return await tesseractWorkerPromise;
+        }
+
+        function extraerDniDeTextoOcr(texto) {
+            if (!texto) return '';
+            const norm = String(texto).replace(/[Oo]/g, '0').replace(/[Il|]/g, '1');
+
+            const mMrz = norm.match(/1?\s*<\s*PER\s*(\d{8})/i) || texto.match(/I\s*<\s*PER\s*(\d{8})/i) || texto.match(/PER\s*(\d{8})/i);
+            if (mMrz) return mMrz[1];
+
+            const mReniec = texto.match(/NI(\d{8})/i);
+            if (mReniec) return mReniec[1];
+
+            const mCui = texto.match(/(?:CUI|DNI|N[°º]?)\s*[:.\-]?\s*(\d{8})/i);
+            if (mCui) return mCui[1];
+
+            const mGuion = norm.match(/(?<!\d)(\d{8})\s*[-–]\s*\d(?!\d)/);
+            if (mGuion) return mGuion[1];
+
+            const todos8 = [...norm.matchAll(/(?<!\d)(\d{8})(?!\d)/g)].map(m => m[1]);
+            for (const cand of todos8) {
+                if (/^(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(cand)) continue;
+                if (/^(0[1-9]|[12]\d|3[01])(0[1-9]|1[0-2])(19|20)\d{2}$/.test(cand)) continue;
+                return cand;
+            }
+            return '';
+        }
+
+        async function leerDniPorOcr(fuenteImagen, estadoTxt) {
+            try {
+                if (estadoTxt) estadoTxt.textContent = 'Leyendo documento completo (OCR del DNI)...';
+                const worker = await obtenerWorkerOcr();
+                if (!worker) return '';
+
+                const w = fuenteImagen.videoWidth || fuenteImagen.naturalWidth || fuenteImagen.width;
+                const h = fuenteImagen.videoHeight || fuenteImagen.naturalHeight || fuenteImagen.height;
+                if (!w || !h) return '';
+
+                const c = document.createElement('canvas');
+                const scale = Math.min(1.6, 1400 / Math.max(w, h));
+                c.width = Math.round(w * scale);
+                c.height = Math.round(h * scale);
+                const cx = c.getContext('2d');
+                cx.filter = 'grayscale(100%) contrast(155%)';
+                cx.drawImage(fuenteImagen, 0, 0, c.width, c.height);
+
+                const resFull = await worker.recognize(c);
+                let dni = extraerDniDeTextoOcr(resFull?.data?.text || '');
+                if (dni) return dni;
+
+                const cMrz = document.createElement('canvas');
+                const sy = Math.round(h * 0.62);
+                const sh = h - sy;
+                cMrz.width = Math.round(w * scale);
+                cMrz.height = Math.round(sh * scale);
+                const cxMrz = cMrz.getContext('2d');
+                cxMrz.filter = 'grayscale(100%) contrast(185%)';
+                cxMrz.drawImage(fuenteImagen, 0, sy, w, sh, 0, 0, cMrz.width, cMrz.height);
+
+                const resMrz = await worker.recognize(cMrz);
+                dni = extraerDniDeTextoOcr(resMrz?.data?.text || '');
+                return dni;
+            } catch {
+                return '';
+            }
+        }
+
         async function capturarYLeerDesdeVideo() {
             const videoEl = document.getElementById('videoCamara');
             const estadoTxt = document.getElementById('estadoCamaraTxt');
             const alertaCamara = document.getElementById('alertaCamara');
+            const btnCap = document.getElementById('btnCapturarFrameDni');
             if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth) return;
 
             alertaCamara.classList.add('d-none');
-            estadoTxt.textContent = 'Analizando captura HD del DNI en múltiples contrastes...';
+            if (btnCap) btnCap.disabled = true;
+            estadoTxt.textContent = 'Analizando todo el DNI (código de barras + número del documento)...';
 
-            const snapEvidencia = comprimirImagenACanvas(videoEl, 520, 0.75);
-            if (snapEvidencia && destinoCamara === 'dniEntrega') {
-                setEvidenciaPendiente(snapEvidencia);
-            }
-
-            const canvas = document.createElement('canvas');
-            const ctx = canvas.getContext('2d', { willReadFrequently: true });
-            const intentos = [
-                { filter: 'none', crop: false },
-                { filter: 'grayscale(100%) contrast(185%)', crop: true },
-                { filter: 'grayscale(100%) contrast(220%) brightness(110%)', crop: false }
-            ];
-
-            for (const p of intentos) {
-                if (p.crop) {
-                    const sx = Math.round(videoEl.videoWidth * 0.04);
-                    const sy = Math.round(videoEl.videoHeight * 0.18);
-                    const sw = Math.round(videoEl.videoWidth * 0.92);
-                    const sh = Math.round(videoEl.videoHeight * 0.64);
-                    canvas.width = sw;
-                    canvas.height = sh;
-                    ctx.filter = p.filter;
-                    ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, sw, sh);
-                } else {
-                    canvas.width = videoEl.videoWidth;
-                    canvas.height = videoEl.videoHeight;
-                    ctx.filter = p.filter;
-                    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+            try {
+                const snapEvidencia = comprimirImagenACanvas(videoEl, 520, 0.75);
+                if (snapEvidencia && destinoCamara === 'dniEntrega') {
+                    setEvidenciaPendiente(snapEvidencia);
                 }
-                try {
-                    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                    const results = await ZXingWASM.readBarcodes(imgData, opcionesLectorWasm('dni'));
-                    if (results && results.length > 0) {
-                        const leido = extraerTextoResultado(results[0]);
-                        if (leido) {
-                            aplicarResultadoEscaneo(leido);
-                            return;
-                        }
-                    }
-                } catch { }
-            }
 
-            estadoTxt.textContent = '';
-            alertaCamara.innerHTML = '<i class="fa-solid fa-triangle-exclamation me-2"></i>No se pudo leer el código PDF417 en esta captura (la foto de evidencia sí quedó guardada). Mejore la luz/enfoque y reintente, use <strong>Subir / Tomar Foto</strong> o lector USB.';
-            alertaCamara.classList.remove('d-none');
+                if (detectorNativoDni) {
+                    try {
+                        const nativos = await detectorNativoDni.detect(videoEl);
+                        if (nativos && nativos.length > 0 && nativos[0].rawValue) {
+                            const leidoNativo = extraerTextoResultado({ text: nativos[0].rawValue });
+                            if (leidoNativo) {
+                                aplicarResultadoEscaneo(leidoNativo);
+                                return;
+                            }
+                        }
+                    } catch { }
+                }
+
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                const intentos = [
+                    { filter: 'none', crop: false },
+                    { filter: 'none', crop: true },
+                    { filter: 'grayscale(100%) contrast(185%)', crop: true }
+                ];
+
+                for (const p of intentos) {
+                    if (p.crop) {
+                        const sx = Math.round(videoEl.videoWidth * 0.04);
+                        const sy = Math.round(videoEl.videoHeight * 0.16);
+                        const sw = Math.round(videoEl.videoWidth * 0.92);
+                        const sh = Math.round(videoEl.videoHeight * 0.68);
+                        canvas.width = sw;
+                        canvas.height = sh;
+                        ctx.filter = p.filter;
+                        ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, sw, sh);
+                    } else {
+                        canvas.width = videoEl.videoWidth;
+                        canvas.height = videoEl.videoHeight;
+                        ctx.filter = p.filter;
+                        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+                    }
+                    try {
+                        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                        const results = await ZXingWASM.readBarcodes(imgData, opcionesLectorWasm('dni'));
+                        if (results && results.length > 0) {
+                            const leido = extraerTextoResultado(results[0]);
+                            if (leido) {
+                                aplicarResultadoEscaneo(leido);
+                                return;
+                            }
+                        }
+                    } catch { }
+                }
+
+                const dniOcr = await leerDniPorOcr(videoEl, estadoTxt);
+                if (dniOcr) {
+                    estadoTxt.textContent = `DNI leído del documento: ${dniOcr} — Validando...`;
+                    aplicarResultadoEscaneo(dniOcr);
+                    return;
+                }
+
+                estadoTxt.textContent = '';
+                alertaCamara.innerHTML = '<i class="fa-solid fa-triangle-exclamation me-2"></i>No se pudo leer el DNI en esta toma. Encuadre el <strong>frente completo del DNI</strong> (donde se ve el número de 8 dígitos y las líneas inferiores) con buena luz y sin reflejos, o use <strong>Subir / Tomar Foto</strong>.';
+                alertaCamara.classList.remove('d-none');
+            } finally {
+                if (btnCap) btnCap.disabled = false;
+            }
         }
 
         function mostrarErrorCamara(err) {
@@ -1500,6 +1603,10 @@
 
                     results = await ZXingWASM.readBarcodes(imgData, opcionesLectorWasm(destinoCamara === 'dniEntrega' ? 'dni' : 'general'));
                     texto = (results && results.length > 0) ? extraerTextoResultado(results[0]) : '';
+                }
+
+                if (!texto && destinoCamara === 'dniEntrega') {
+                    texto = await leerDniPorOcr(imgCargada, estadoTxt);
                 }
                 URL.revokeObjectURL(imgCargada.src);
 
