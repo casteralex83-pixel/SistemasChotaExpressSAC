@@ -988,11 +988,14 @@ namespace SistemaChotaExpress.Controllers
                 return true;
             }
 
-            if (Regex.IsMatch(esperado, @"^\d+$") &&
-                Regex.IsMatch(limpio, $@"(?<!\d){Regex.Escape(esperado)}(?!\d)"))
+            if (Regex.IsMatch(esperado, @"^\d+$"))
             {
-                documentoNormalizado = esperado;
-                return true;
+                if (Regex.IsMatch(limpio, $@"(?<!\d){Regex.Escape(esperado)}(?!\d)") ||
+                    Regex.IsMatch(limpio, $@"(?:NI|I<PER|PER){Regex.Escape(esperado)}", RegexOptions.IgnoreCase))
+                {
+                    documentoNormalizado = esperado;
+                    return true;
+                }
             }
 
             var tokens = limpio.Split(new[] { '|', ';', ',', '\t', '\r', '\n', ' ', ':', '/', '<' }, StringSplitOptions.RemoveEmptyEntries);

@@ -1120,12 +1120,19 @@
 
         function extraerTextoResultado(res) {
             let txt = (res && res.text) ? String(res.text).trim() : '';
-            if (destinoCamara === 'dniEntrega' && !/\d{8}/.test(txt) && res && res.bytes && res.bytes.length) {
-                try {
-                    const latin = new TextDecoder('latin1').decode(res.bytes);
-                    const match8 = latin.match(/(?<!\d)\d{8}(?!\d)/);
-                    if (match8) return match8[0];
-                } catch { }
+            if (destinoCamara === 'dniEntrega') {
+                const fuentes = [txt];
+                if (res && res.bytes && res.bytes.length) {
+                    try { fuentes.push(new TextDecoder('latin1').decode(res.bytes)); } catch { }
+                    try { fuentes.push(new TextDecoder('utf-8', { fatal: false }).decode(res.bytes)); } catch { }
+                }
+                for (const src of fuentes) {
+                    if (!src) continue;
+                    const mReniec = src.match(/(?:NI|I<PER|PER)(\d{8})/i);
+                    if (mReniec) return mReniec[1];
+                    const m8 = src.match(/(?<!\d)(\d{8})(?!\d)/);
+                    if (m8) return m8[1];
+                }
             }
             return txt;
         }
@@ -1158,7 +1165,7 @@
             }
         }
 
-        function opcionesLectorWasm(modo = 'general') {
+        function opcionesLectorWasm(modo = 'general', binarizer = 'LocalAverage') {
             if (modo === 'ticket') {
                 return {
                     tryHarder: false,
@@ -1175,6 +1182,8 @@
                     tryRotate: true,
                     tryInvert: true,
                     tryDownscale: true,
+                    tryDenoise: true,
+                    binarizer: binarizer,
                     maxNumberOfSymbols: 1,
                     formats: FORMATOS_DNI
                 };
@@ -1184,6 +1193,8 @@
                 tryRotate: true,
                 tryInvert: true,
                 tryDownscale: true,
+                tryDenoise: true,
+                binarizer: binarizer,
                 maxNumberOfSymbols: 1,
                 formats: FORMATOS_ESCANER
             };
@@ -1267,28 +1278,29 @@
                         ctx.filter = 'none';
                         ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
                     } else if (frameCount % 2 === 1) {
-                        const sx = Math.round(videoEl.videoWidth * 0.04);
-                        const sy = Math.round(videoEl.videoHeight * 0.18);
-                        const sw = Math.round(videoEl.videoWidth * 0.92);
-                        const sh = Math.round(videoEl.videoHeight * 0.64);
-                        canvas.width = Math.min(sw, 1100);
-                        canvas.height = Math.round(canvas.width * (sh / sw));
-                        ctx.filter = 'grayscale(100%) contrast(170%)';
-                        ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+                        const sx = Math.round(videoEl.videoWidth * 0.03);
+                        const sy = Math.round(videoEl.videoHeight * 0.16);
+                        const sw = Math.round(videoEl.videoWidth * 0.94);
+                        const sh = Math.round(videoEl.videoHeight * 0.68);
+                        canvas.width = sw;
+                        canvas.height = sh;
+                        ctx.filter = 'none';
+                        ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, sw, sh);
                     } else {
-                        canvas.width = Math.min(videoEl.videoWidth, 1280);
-                        canvas.height = Math.round(canvas.width * (videoEl.videoHeight / videoEl.videoWidth));
+                        canvas.width = videoEl.videoWidth;
+                        canvas.height = videoEl.videoHeight;
                         ctx.filter = 'none';
                         ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
                     }
 
                     if (typeof ZXingWASM !== 'undefined') {
                         const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                        const results = await ZXingWASM.readBarcodes(imgData, opcionesLectorWasm(esModoTicketRapido ? 'ticket' : 'dni'));
+                        const bin = (frameCount % 3 === 0) ? 'GlobalHistogram' : 'LocalAverage';
+                        const results = await ZXingWASM.readBarcodes(imgData, opcionesLectorWasm(esModoTicketRapido ? 'ticket' : 'dni', bin));
                         if (results && results.length > 0) {
                             const leido = extraerTextoResultado(results[0]);
                             if (leido) {
-                                estadoTxt.textContent = `Detectado (${results[0].format}): ${leido}`;
+                                estadoTxt.textContent = `Código DNI leído (${results[0].format}): ${leido} — Validando...`;
                                 aplicarResultadoEscaneo(leido);
                                 return;
                             }
