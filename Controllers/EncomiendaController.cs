@@ -830,11 +830,14 @@ namespace SistemaChotaExpress.Controllers
 
             if (!VerificarDocumentoEntrega(enc, dniEscaneado, out string docValidado))
             {
+                string dniLeido = ExtraerDocumentoDeEscaneo(dniEscaneado);
+                string detalleLeido = !string.IsNullOrWhiteSpace(dniLeido) ? $" ({dniLeido})" : "";
                 return Json(new
                 {
                     ok = false,
                     motivo = "DNI_INCORRECTO",
-                    mensaje = "DNI INCORRECTO: El documento escaneado no coincide con el destinatario. La entrega NO fue realizada.",
+                    dniLeido,
+                    mensaje = $"DNI INCORRECTO: El documento escaneado{detalleLeido} NO pertenece al destinatario ({enc.NombreDestinatario}). Entrega BLOQUEADA.",
                     encomienda = MapearEncomiendaJson(enc)
                 });
             }
@@ -968,6 +971,39 @@ namespace SistemaChotaExpress.Controllers
                 : usuarioActual.AgenciaAsignada.Trim();
         }
 
+        public static string ExtraerDocumentoDeEscaneo(string? codigoEscaneado)
+        {
+            if (string.IsNullOrWhiteSpace(codigoEscaneado))
+                return string.Empty;
+
+            string limpio = codigoEscaneado.Trim().Trim('*');
+
+            if (Regex.IsMatch(limpio, @"^[A-Za-z0-9]{6,15}$") && !limpio.StartsWith("NI", StringComparison.OrdinalIgnoreCase) && !limpio.StartsWith("PER", StringComparison.OrdinalIgnoreCase))
+                return limpio;
+
+            var matchReniec = Regex.Match(limpio, @"(?:I<PER|PER|NI)(\d{8})", RegexOptions.IgnoreCase);
+            if (matchReniec.Success)
+                return matchReniec.Groups[1].Value;
+
+            var tokens = limpio.Split(new[] { '|', ';', ',', '\t', '\r', '\n', ' ', ':', '/', '<' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var token in tokens)
+            {
+                string t = token.Trim().Trim('*');
+                if (Regex.IsMatch(t, @"^\d{8}$") || Regex.IsMatch(t, @"^\d{11}$"))
+                    return t;
+            }
+
+            var match11 = Regex.Match(limpio, @"(?<!\d)(\d{11})(?!\d)");
+            if (match11.Success)
+                return match11.Groups[1].Value;
+
+            var match8 = Regex.Match(limpio, @"(?<!\d)(\d{8})(?!\d)");
+            if (match8.Success)
+                return match8.Groups[1].Value;
+
+            return limpio;
+        }
+
         public static bool VerificarDocumentoEntrega(Encomienda enc, string? codigoEscaneado, out string documentoNormalizado)
         {
             documentoNormalizado = string.Empty;
@@ -978,34 +1014,17 @@ namespace SistemaChotaExpress.Controllers
                 ? enc.DniDestinatario.Trim()
                 : (enc.RucDestinatario?.Trim() ?? string.Empty);
 
-            if (string.IsNullOrWhiteSpace(esperado))
+            if (string.IsNullOrWhiteSpace(esperado) || esperado.Length < 6)
                 return false;
 
-            string limpio = codigoEscaneado.Trim().Trim('*');
-            if (string.Equals(limpio, esperado, StringComparison.OrdinalIgnoreCase))
+            string extraido = ExtraerDocumentoDeEscaneo(codigoEscaneado);
+            if (string.IsNullOrWhiteSpace(extraido))
+                return false;
+
+            if (string.Equals(extraido, esperado, StringComparison.OrdinalIgnoreCase))
             {
                 documentoNormalizado = esperado;
                 return true;
-            }
-
-            if (Regex.IsMatch(esperado, @"^\d+$"))
-            {
-                if (Regex.IsMatch(limpio, $@"(?<!\d){Regex.Escape(esperado)}(?!\d)") ||
-                    Regex.IsMatch(limpio, $@"(?:NI|I<PER|PER){Regex.Escape(esperado)}", RegexOptions.IgnoreCase))
-                {
-                    documentoNormalizado = esperado;
-                    return true;
-                }
-            }
-
-            var tokens = limpio.Split(new[] { '|', ';', ',', '\t', '\r', '\n', ' ', ':', '/', '<' }, StringSplitOptions.RemoveEmptyEntries);
-            foreach (var token in tokens)
-            {
-                if (string.Equals(token.Trim().Trim('*'), esperado, StringComparison.OrdinalIgnoreCase))
-                {
-                    documentoNormalizado = esperado;
-                    return true;
-                }
             }
 
             return false;

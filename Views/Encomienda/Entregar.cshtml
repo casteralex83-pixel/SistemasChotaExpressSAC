@@ -833,6 +833,9 @@
 
                 if (!data.ok) {
                     reproducirTono(false);
+                    if (data.motivo === 'DNI_INCORRECTO') {
+                        limpiarEvidenciaPendiente();
+                    }
                     actualizarBadgeValidacion('bg-danger', data.motivo === 'DNI_INCORRECTO' ? 'DNI INCORRECTO' : 'Bloqueado');
                     mostrarAlertaEntrega(false, data.mensaje);
                     const dniInput = document.getElementById('txtDniEscaneado');
