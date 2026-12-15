@@ -358,9 +358,9 @@
                         </div>
                     </div>
 
-                    <div id="bloqueDniEntrega" class="p-3 rounded border border-secondary mb-3" style="background: rgba(255,255,255,0.03);">
+                    <div id="bloqueDniEntrega" class="p-3 rounded border border-secondary mb-3 d-none" style="background: rgba(255,255,255,0.03);">
                         <label for="txtDniEscaneado" class="form-label text-info small fw-bold">
-                            Escanear Código de Barras del DNI del Destinatario
+                            Escanear DNI del Destinatario (Cámara o Lector USB)
                         </label>
                         <div class="input-group input-group-lg">
                             <span class="input-group-text bg-secondary border-0 text-info">
@@ -368,7 +368,7 @@
                             </span>
                             <input type="text" id="txtDniEscaneado" class="form-control bg-secondary border-0 text-white barcode-input"
                                    placeholder="Escanee el DNI aquí..." autocomplete="off" disabled>
-                            <button type="button" id="btnCamaraDni" class="btn btn-outline-info" onclick="abrirCamara('dniEntrega')" title="Escanear DNI con cámara" disabled>
+                            <button type="button" id="btnCamaraDni" class="btn btn-outline-info" onclick="abrirCamara('dniEntrega')" title="Escanear todo el DNI con cámara" disabled>
                                 <i class="fa-solid fa-camera"></i>
                             </button>
                             <button type="button" id="btnConfirmarEntregaDni" class="btn btn-success fw-bold" onclick="confirmarEntregaPorDni()" disabled>
@@ -376,20 +376,8 @@
                             </button>
                         </div>
                         <small class="text-muted d-block mt-1">
-                            Si el DNI escaneado coincide, saldrá <strong>DNI CORRECTO</strong> y se guardará el comprobante con evidencia; si no coincide, saldrá <strong>DNI INCORRECTO</strong>.
+                            Si el DNI coincide, saldrá <strong>DNI CORRECTO</strong> y se guardará la evidencia; si no coincide, se bloqueará con <strong>DNI INCORRECTO</strong>.
                         </small>
-
-                        <div class="mt-2 pt-2 border-top border-secondary d-flex align-items-center justify-content-between flex-wrap gap-2">
-                            <label id="lblFotoEvidencia" class="btn btn-outline-warning btn-sm fw-bold mb-0 disabled" title="Opcional: adjuntar foto del DNI o cliente como evidencia">
-                                <i class="fa-solid fa-camera-retro me-1"></i> Foto Evidencia (DNI / Cliente)
-                                <input type="file" id="fileEvidenciaManual" accept="image/*" capture="environment" class="d-none" onchange="cargarEvidenciaManual(this)" disabled>
-                            </label>
-                            <span id="estadoEvidenciaTxt" class="small text-muted">Al escanear con cámara se guarda foto automática</span>
-                        </div>
-                        <div id="previewEvidenciaWrap" class="mt-2 d-none text-center">
-                            <img id="previewEvidenciaImg" src="" alt="Vista previa evidencia" class="rounded border border-success" style="max-height: 110px; max-width: 100%; object-fit: contain;">
-                            <button type="button" class="btn btn-link btn-sm text-danger d-block mx-auto p-0 mt-1" onclick="limpiarEvidenciaPendiente()">Quitar foto</button>
-                        </div>
                     </div>
 
                     <div id="alertaResultadoEntrega" class="d-none"></div>
@@ -560,34 +548,37 @@
         }
 
         function deshabilitarDni(bloquear) {
+            const bloque = document.getElementById('bloqueDniEntrega');
+            if (bloque) bloque.classList.toggle('d-none', bloquear);
             document.getElementById('txtDniEscaneado').disabled = bloquear;
             document.getElementById('btnCamaraDni').disabled = bloquear;
             document.getElementById('btnConfirmarEntregaDni').disabled = bloquear;
-            const fileEv = document.getElementById('fileEvidenciaManual');
-            const lblEv = document.getElementById('lblFotoEvidencia');
-            if (fileEv) fileEv.disabled = bloquear;
-            if (lblEv) lblEv.classList.toggle('disabled', bloquear);
-            if (bloquear) limpiarEvidenciaPendiente();
+            if (bloquear) {
+                document.getElementById('txtDniEscaneado').value = '';
+                limpiarEvidenciaPendiente();
+            }
         }
 
         function setEvidenciaPendiente(dataUrl) {
             evidenciaFotoPendiente = dataUrl || '';
-            const wrap = document.getElementById('previewEvidenciaWrap');
-            const img = document.getElementById('previewEvidenciaImg');
-            const txt = document.getElementById('estadoEvidenciaTxt');
-            if (evidenciaFotoPendiente) {
-                img.src = evidenciaFotoPendiente;
-                wrap.classList.remove('d-none');
-                txt.innerHTML = '<span class="text-success fw-bold"><i class="fa-solid fa-check me-1"></i>Evidencia lista para guardar</span>';
-            } else {
-                img.src = '';
-                wrap.classList.add('d-none');
-                txt.textContent = 'Al escanear con cámara se guarda foto automática';
-            }
         }
 
         function limpiarEvidenciaPendiente() {
-            setEvidenciaPendiente('');
+            evidenciaFotoPendiente = '';
+        }
+
+        function volverAElegirEncomienda() {
+            paqueteActual = null;
+            deshabilitarDni(true);
+            actualizarBadgeValidacion('bg-secondary', 'Sin seleccionar');
+            document.getElementById('alertaResultadoEntrega').classList.add('d-none');
+            document.getElementById('panelDetallePaquete').innerHTML = `
+                <div class="text-center text-muted py-4">
+                    <i class="fa-solid fa-box-open fa-3x mb-2 opacity-50"></i>
+                    <p class="mb-0 small">Elija otra encomienda de la lista o busque por apellidos y nombres.</p>
+                </div>`;
+            const txtBuscar = document.getElementById('txtBuscarCliente');
+            if (txtBuscar) txtBuscar.focus();
         }
 
         function comprimirImagenACanvas(fuente, maxW = 520, calidad = 0.72) {
@@ -834,14 +825,11 @@
 
                 if (!data.ok) {
                     reproducirTono(false);
-                    if (data.motivo === 'DNI_INCORRECTO') {
-                        limpiarEvidenciaPendiente();
-                    }
+                    deshabilitarDni(true);
+                    paqueteActual = null;
                     actualizarBadgeValidacion('bg-danger', data.motivo === 'DNI_INCORRECTO' ? 'DNI INCORRECTO' : 'Bloqueado');
-                    mostrarAlertaEntrega(false, data.mensaje);
-                    const dniInput = document.getElementById('txtDniEscaneado');
-                    dniInput.value = '';
-                    if (!dniInput.disabled) dniInput.focus();
+                    const btnVolver = `<div class="mt-2"><button type="button" class="btn btn-light btn-sm fw-bold" onclick="volverAElegirEncomienda()"><i class="fa-solid fa-rotate-left me-1"></i>Elegir otra encomienda</button></div>`;
+                    mostrarAlertaEntrega(false, `${data.mensaje}${btnVolver}`);
                     return;
                 }
 
