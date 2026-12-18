@@ -69,8 +69,10 @@ namespace SistemaChotaExpress.Services
                 return new LookupResult { Success = false, Mensaje = "El Carnet de Extranjería debe tener entre 8 y 12 caracteres." };
             }
 
-            string? tokenJsonPe = _configuration["DocumentLookup:JsonPeToken"] 
-                ?? "2d03a54d8ce643edd7dfd63901920bc44ec3b78e94976aa1cc8f1fcc1f88";
+            string? tokenJsonPe = _configuration["DocumentLookup:JsonPeToken"];
+            string? tokenDecolecta = _configuration["DocumentLookup:DecolectaToken"];
+            string? tokenApisPeruCom = _configuration["DocumentLookup:ApisPeruComToken"];
+            string? tokenApiPeru = _configuration["DocumentLookup:ApiPeruToken"];
 
             if (tipoDocumento == "CE" && !string.IsNullOrWhiteSpace(tokenJsonPe))
             {
@@ -137,57 +139,36 @@ namespace SistemaChotaExpress.Services
                 }
             }
 
-            if (tipoDocumento == "DNI")
+            if (tipoDocumento == "DNI" && !string.IsNullOrWhiteSpace(tokenDecolecta))
             {
                 try
                 {
-                    var reqApisNet = new HttpRequestMessage(HttpMethod.Get, $"https://api.apis.net.pe/v1/dni?numero={numeroDocumento}");
-                    reqApisNet.Headers.Add("User-Agent", "SistemaChotaExpress/1.0");
+                    var reqDec = new HttpRequestMessage(HttpMethod.Get, $"https://api.decolecta.com/v1/reniec/dni?numero={numeroDocumento}");
+                    reqDec.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", tokenDecolecta.Trim());
 
-                    var resApisNet = await _httpClient.SendAsync(reqApisNet);
-                    if (resApisNet.IsSuccessStatusCode)
+                    var resDec = await _httpClient.SendAsync(reqDec);
+                    if (resDec.IsSuccessStatusCode)
                     {
-                        var json = await resApisNet.Content.ReadAsStringAsync();
+                        var json = await resDec.Content.ReadAsStringAsync();
                         using var doc = JsonDocument.Parse(json);
                         var root = doc.RootElement;
 
                         string nombreCompleto = "";
-                        if (root.TryGetProperty("nombre", out var nProp) && !string.IsNullOrWhiteSpace(nProp.GetString()))
+                        if (root.TryGetProperty("full_name", out var fnProp) && !string.IsNullOrWhiteSpace(fnProp.GetString()))
                         {
-                            nombreCompleto = nProp.GetString()!.Trim().ToUpper();
+                            nombreCompleto = fnProp.GetString()!.Trim().ToUpper();
                         }
                         else
                         {
-                            string nombres = root.TryGetProperty("nombres", out var nomP) ? (nomP.GetString() ?? "") : "";
-                            string apPat = root.TryGetProperty("apellidoPaterno", out var apP) ? (apP.GetString() ?? "") : "";
-                            string apMat = root.TryGetProperty("apellidoMaterno", out var amP) ? (amP.GetString() ?? "") : "";
+                            string nombres = root.TryGetProperty("first_name", out var nomP) ? (nomP.GetString() ?? "") : "";
+                            string apPat = root.TryGetProperty("first_last_name", out var apP) ? (apP.GetString() ?? "") : "";
+                            string apMat = root.TryGetProperty("second_last_name", out var amP) ? (amP.GetString() ?? "") : "";
                             nombreCompleto = $"{nombres} {apPat} {apMat}".Trim().ToUpper();
                         }
 
                         if (!string.IsNullOrWhiteSpace(nombreCompleto))
                         {
-                            var existingPassenger = await _context.Pasajeros
-                                .FirstOrDefaultAsync(p => p.TipoDocumento == "DNI" && p.NumeroDocumento == numeroDocumento);
-
-                            if (existingPassenger != null)
-                            {
-                                if (existingPassenger.NombreCompleto != nombreCompleto)
-                                {
-                                    existingPassenger.NombreCompleto = nombreCompleto;
-                                    await _context.SaveChangesAsync();
-                                }
-                            }
-                            else
-                            {
-                                _context.Pasajeros.Add(new Pasajero
-                                {
-                                    TipoDocumento = "DNI",
-                                    NumeroDocumento = numeroDocumento,
-                                    NombreCompleto = nombreCompleto
-                                });
-                                await _context.SaveChangesAsync();
-                            }
-
+                            await GuardarEnPasajerosLocalAsync("DNI", numeroDocumento, nombreCompleto);
                             return new LookupResult
                             {
                                 Success = true,
@@ -201,24 +182,24 @@ namespace SistemaChotaExpress.Services
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[DocumentLookupService] Error consultando apis.net.pe DNI: {ex.Message}");
+                    Console.WriteLine($"[DocumentLookupService] Error consultando decolecta DNI: {ex.Message}");
                 }
             }
-            else if (tipoDocumento == "RUC")
+            else if (tipoDocumento == "RUC" && !string.IsNullOrWhiteSpace(tokenDecolecta))
             {
                 try
                 {
-                    var reqApisNet = new HttpRequestMessage(HttpMethod.Get, $"https://api.apis.net.pe/v1/ruc?numero={numeroDocumento}");
-                    reqApisNet.Headers.Add("User-Agent", "SistemaChotaExpress/1.0");
+                    var reqDec = new HttpRequestMessage(HttpMethod.Get, $"https://api.decolecta.com/v1/sunat/ruc?numero={numeroDocumento}");
+                    reqDec.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", tokenDecolecta.Trim());
 
-                    var resApisNet = await _httpClient.SendAsync(reqApisNet);
-                    if (resApisNet.IsSuccessStatusCode)
+                    var resDec = await _httpClient.SendAsync(reqDec);
+                    if (resDec.IsSuccessStatusCode)
                     {
-                        var json = await resApisNet.Content.ReadAsStringAsync();
+                        var json = await resDec.Content.ReadAsStringAsync();
                         using var doc = JsonDocument.Parse(json);
                         var root = doc.RootElement;
 
-                        string razonSocial = root.TryGetProperty("nombre", out var rzP) ? (rzP.GetString() ?? "") : "";
+                        string razonSocial = root.TryGetProperty("razon_social", out var rzP) ? (rzP.GetString() ?? "") : "";
                         string direccion = root.TryGetProperty("direccion", out var dirP) ? (dirP.GetString() ?? "") : "";
 
                         if (!string.IsNullOrWhiteSpace(razonSocial))
@@ -237,12 +218,78 @@ namespace SistemaChotaExpress.Services
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[DocumentLookupService] Error consultando apis.net.pe RUC: {ex.Message}");
+                    Console.WriteLine($"[DocumentLookupService] Error consultando decolecta RUC: {ex.Message}");
                 }
             }
 
-            string? tokenApiPeru = _configuration["DocumentLookup:ApiPeruToken"] 
-                ?? "b7fa00cce920132c72d011608d0a3d9a2b39c2fc21f6397d765c3ab9670544da";
+            if (tipoDocumento == "DNI" && !string.IsNullOrWhiteSpace(tokenApisPeruCom))
+            {
+                try
+                {
+                    var resAp = await _httpClient.GetAsync($"https://dniruc.apisperu.com/api/v1/dni/{numeroDocumento}?token={Uri.EscapeDataString(tokenApisPeruCom.Trim())}");
+                    if (resAp.IsSuccessStatusCode)
+                    {
+                        var json = await resAp.Content.ReadAsStringAsync();
+                        using var doc = JsonDocument.Parse(json);
+                        var root = doc.RootElement;
+
+                        string nombres = root.TryGetProperty("nombres", out var nomP) ? (nomP.GetString() ?? "") : "";
+                        string apPat = root.TryGetProperty("apellidoPaterno", out var apP) ? (apP.GetString() ?? "") : "";
+                        string apMat = root.TryGetProperty("apellidoMaterno", out var amP) ? (amP.GetString() ?? "") : "";
+                        string nombreCompleto = $"{nombres} {apPat} {apMat}".Trim().ToUpper();
+
+                        if (!string.IsNullOrWhiteSpace(nombreCompleto))
+                        {
+                            await GuardarEnPasajerosLocalAsync("DNI", numeroDocumento, nombreCompleto);
+                            return new LookupResult
+                            {
+                                Success = true,
+                                TipoDocumento = "DNI",
+                                Documento = numeroDocumento,
+                                NombreCompleto = nombreCompleto,
+                                Mensaje = "Datos verificados en RENIEC en tiempo real."
+                            };
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[DocumentLookupService] Error consultando apisperu.com DNI: {ex.Message}");
+                }
+            }
+            else if (tipoDocumento == "RUC" && !string.IsNullOrWhiteSpace(tokenApisPeruCom))
+            {
+                try
+                {
+                    var resAp = await _httpClient.GetAsync($"https://dniruc.apisperu.com/api/v1/ruc/{numeroDocumento}?token={Uri.EscapeDataString(tokenApisPeruCom.Trim())}");
+                    if (resAp.IsSuccessStatusCode)
+                    {
+                        var json = await resAp.Content.ReadAsStringAsync();
+                        using var doc = JsonDocument.Parse(json);
+                        var root = doc.RootElement;
+
+                        string razonSocial = root.TryGetProperty("razonSocial", out var rzP) ? (rzP.GetString() ?? "") : "";
+                        string direccion = root.TryGetProperty("direccion", out var dirP) ? (dirP.GetString() ?? "") : "";
+
+                        if (!string.IsNullOrWhiteSpace(razonSocial))
+                        {
+                            return new LookupResult
+                            {
+                                Success = true,
+                                TipoDocumento = "RUC",
+                                Documento = numeroDocumento,
+                                NombreCompleto = razonSocial.Trim().ToUpper(),
+                                Direccion = direccion.Trim().ToUpper(),
+                                Mensaje = "Datos verificados en SUNAT en tiempo real."
+                            };
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[DocumentLookupService] Error consultando apisperu.com RUC: {ex.Message}");
+                }
+            }
 
             if (!string.IsNullOrWhiteSpace(tokenApiPeru))
             {
@@ -483,6 +530,31 @@ namespace SistemaChotaExpress.Services
                 Documento = numeroDocumento,
                 Mensaje = $"No se encontró registro oficial en {entidadNombre} para el número {numeroDocumento}. Ingrese el nombre manualmente si es necesario."
             };
+        }
+
+        private async Task GuardarEnPasajerosLocalAsync(string tipoDocumento, string numeroDocumento, string nombreCompleto)
+        {
+            var existingPassenger = await _context.Pasajeros
+                .FirstOrDefaultAsync(p => p.TipoDocumento == tipoDocumento && p.NumeroDocumento == numeroDocumento);
+
+            if (existingPassenger != null)
+            {
+                if (existingPassenger.NombreCompleto != nombreCompleto)
+                {
+                    existingPassenger.NombreCompleto = nombreCompleto;
+                    await _context.SaveChangesAsync();
+                }
+            }
+            else
+            {
+                _context.Pasajeros.Add(new Pasajero
+                {
+                    TipoDocumento = tipoDocumento,
+                    NumeroDocumento = numeroDocumento,
+                    NombreCompleto = nombreCompleto
+                });
+                await _context.SaveChangesAsync();
+            }
         }
     }
 }
